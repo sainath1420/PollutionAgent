@@ -51,11 +51,11 @@ export default function Home() {
             🌍 PollutionAgent
           </h1>
           <p className="text-lg text-gray-600 mb-4">
-            AI-Powered Environmental Investigator
+            AI-Powered Environmental Travel Companion
           </p>
           <p className="text-sm text-gray-500 max-w-2xl mx-auto">
-            Ask me anything about air quality! Try: "Show me pollution data for Hyderabad" 
-            or "Analyze air quality at my current location" or "Why is the air bad here?"
+            Find healthier routes for your daily commute! Ask me: "Find the healthiest route from my location to [destination]"
+            or "Compare routes to my office" or "Why is Route A showing high pollution?"
           </p>
         </header>
 
@@ -67,10 +67,10 @@ export default function Home() {
           
           <div className="bg-white rounded-lg shadow-lg p-6 min-h-[600px]">
             <div className="text-center text-gray-500 py-20">
-              <p className="text-lg mb-4">💬 Start a conversation to analyze air quality</p>
+              <p className="text-lg mb-4">💬 Start a conversation to find healthier routes</p>
               <p className="text-sm mb-4">
-                The AI agent will dynamically create maps, dashboards, and visualizations 
-                based on your requests.
+                The AI agent will analyze multiple routes, compare pollution exposure, and recommend 
+                the healthiest option for your commute.
               </p>
               <div className="text-xs text-gray-400 space-y-1">
                 <p>Try asking:</p>
