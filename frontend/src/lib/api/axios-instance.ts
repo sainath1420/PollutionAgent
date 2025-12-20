@@ -43,7 +43,9 @@ axiosInstance.interceptors.request.use(
 
     // Log the full URL in development mode for debugging
     if (import.meta.env.DEV) {
-      console.log('API Request URL:', config.baseURL + config.url);
+      const baseURL = config.baseURL || '';
+      const url = config.url || '';
+      console.log('API Request URL:', baseURL + url);
     }
 
     return config;
@@ -104,7 +106,7 @@ axiosInstance.interceptors.response.use(
     // For network errors (no response), provide helpful message
     if (!error.response) {
       if (error.code === 'ECONNREFUSED' || error.code === 'ERR_NETWORK') {
-        const networkError = new Error('Cannot connect to backend server. Please ensure the backend is running on http://localhost:8000');
+        const networkError = new Error(`Cannot connect to backend server. Please ensure the backend is running on ${config.apiUrl}`);
         (networkError as any).isNetworkError = true;
         return Promise.reject(networkError);
       }
