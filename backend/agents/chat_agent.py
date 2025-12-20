@@ -1,16 +1,27 @@
-"""Chat Agent - Handles conversational interactions."""
-import google.generativeai as genai
+"""Chat Agent - Handles conversational interactions using Agno Agent."""
+from agno.agent import Agent
+from agno.models.openai import OpenAIChat
 from typing import List, Optional
 from models import ChatMessage, ChatRequest, FusedData, ReasoningResult, Evidence, Location
 from config import settings
 
 
 class ChatAgent:
-    """Agent responsible for conversational interactions."""
+    """Agent responsible for conversational interactions using Agno Agent."""
     
     def __init__(self):
-        genai.configure(api_key=settings.gemini_api_key)
-        self.model = genai.GenerativeModel('gemini-pro')
+        # Create Agno agent for chat (legacy - now using main pollution_agent)
+        self.agent = Agent(
+            name="ChatAgent",
+            model=OpenAIChat(
+                id="gpt-4o-mini",
+                api_key=settings.openai_api_key
+            ),
+            instructions="""You are a helpful environmental assistant for PollutionAgent. 
+Answer user questions about air quality in a conversational, friendly, and informative manner.
+Always provide evidence-backed answers when pollution data is available.""",
+            markdown=True,
+        )
     
     async def respond(
         self,
@@ -110,10 +121,18 @@ Response:"""
         prompt: str,
         conversation_history: List[ChatMessage]
     ) -> str:
-        """Generate response using Gemini."""
+        """Generate response using Agno Agent."""
         try:
-            response = self.model.generate_content(prompt)
-            return response.text
+            # Use Agno agent to generate response
+            response = self.agent.run(
+                input=prompt,
+                stream=False
+            )
+            
+            if not response or not response.content:
+                raise Exception("Empty response from Agno agent")
+            
+            return response.content
         except Exception as e:
             raise Exception(f"Failed to generate chat response: {str(e)}")
     

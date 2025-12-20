@@ -1,9 +1,10 @@
-"""FastAPI backend for PollutionAgent with Agno and AG-UI integration."""
+"""FastAPI backend for PollutionAgent with Agno integration."""
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from typing import Optional
 import uvicorn
+import asyncio
 
 from models import (
     Location, AnalysisResponse, ChatRequest, ChatMessage,
@@ -19,10 +20,10 @@ from agents import (
     ChatAgent
 )
 from config import settings
-from agno_agent import create_agui_app
+from agents.pollution_agent import create_pollution_agent
 
-# Create AG-UI app for CopilotKit integration (if Agno is available)
-agui_app = create_agui_app()
+# Create main pollution agent for chat
+pollution_agent = create_pollution_agent()
 
 # Main FastAPI app
 app = FastAPI(
@@ -40,16 +41,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# If AG-UI app is available, mount it
-if agui_app:
-    try:
-        agui_fastapi_app = agui_app.get_app()
-        # Mount AG-UI endpoints (these will be at root level for CopilotKit)
-        # Keep our API endpoints at /api
-        app.mount("/", agui_fastapi_app, name="agui")
-    except Exception as e:
-        print(f"Warning: Could not mount AG-UI app: {e}")
-        print("Falling back to standard FastAPI endpoints only")
+# Agent is initialized above
 
 # Initialize agents
 data_agent = DataAgent()
@@ -68,7 +60,7 @@ async def root():
         "message": "PollutionAgent API",
         "version": "1.0.0",
         "status": "operational",
-        "agui_enabled": agui_app is not None
+        "agent_enabled": pollution_agent is not None
     }
 
 
@@ -90,6 +82,12 @@ async def analyze_location(location: Location):
     4. Evidence Agent generates proof
     """
     try:
+        # Step 0: Get location name via reverse geocoding (if not provided)
+        if not location.address:
+            location_name = await data_agent.reverse_geocode(location)
+            if location_name:
+                location.address = location_name
+        
         # Step 1: Fetch data
         data = await data_agent.fetch_all_data(location)
         pollution = data["pollution"]
@@ -101,8 +99,8 @@ async def analyze_location(location: Location):
         # Step 3: Generate reasoning
         reasoning = await reasoning_agent.reason_about_pollution(fused_data, location)
         
-        # Step 4: Generate evidence
-        evidence = evidence_agent.generate_evidence(fused_data, reasoning, location)
+        # Step 4: Generate evidence (with satellite images)
+        evidence = await evidence_agent.generate_evidence(fused_data, reasoning, location)
         
         # Step 5: Return complete analysis
         return AnalysisResponse(
@@ -119,37 +117,41 @@ async def analyze_location(location: Location):
 @app.post("/api/chat", response_model=ChatMessage)
 async def chat(request: ChatRequest):
     """
-    Handle conversational chat with the AI agent.
+    Handle conversational chat with the AI agent using Agno.
     
-    The chat agent uses context from previous analysis if available.
+    This endpoint uses agent.run() to process user queries with available tools.
     """
     try:
-        # If location is provided, fetch current data for context
-        fused_data = None
-        reasoning = None
-        evidence = None
+        # Build user message with context
+        user_message = request.message
         
+        # Add location context if provided
         if request.location:
-            try:
-                data = await data_agent.fetch_all_data(request.location)
-                pollution = data["pollution"]
-                weather = data["weather"]
-                fused_data = fusion_agent.fuse_data(request.location, pollution, weather)
-                reasoning = await reasoning_agent.reason_about_pollution(fused_data, request.location)
-                evidence = evidence_agent.generate_evidence(fused_data, reasoning, request.location)
-            except Exception:
-                # Continue without context if data fetch fails
-                pass
+            user_message += f" (Location: {request.location.latitude}, {request.location.longitude}"
+            if request.location.address:
+                user_message += f", {request.location.address}"
+            user_message += ")"
         
-        # Generate chat response
-        response = await chat_agent.respond(
-            request,
-            fused_data=fused_data,
-            reasoning=reasoning,
-            evidence=evidence
+        # Run agent with the query
+        # Using debug=True as requested
+        # Run in thread pool since agent.run() is synchronous
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(
+            None,
+            lambda: pollution_agent.run(
+                input=user_message,
+                stream=False,
+                debug=True
+            )
         )
         
-        return response
+        # Extract content from response
+        content = response.content if hasattr(response, 'content') else str(response)
+        
+        return ChatMessage(
+            role="assistant",
+            content=content
+        )
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
@@ -185,6 +187,9 @@ async def get_weather_data(lat: float, lon: float):
 async def analyze_routes(request: RouteRequest):
     """
     Analyze multiple routes and recommend the healthiest one.
+    
+    NOTE: This endpoint requires Google Maps API key to be configured.
+    Currently disabled - set GOOGLE_MAPS_API_KEY in .env to enable.
     
     This endpoint:
     1. Gets multiple route options from Google Maps
@@ -238,7 +243,7 @@ async def analyze_routes(request: RouteRequest):
             anomaly_detected=False
         )
         
-        evidence = evidence_agent.generate_evidence(fused_data, reasoning, recommended_route.start_location)
+        evidence = await evidence_agent.generate_evidence(fused_data, reasoning, recommended_route.start_location)
         
         # Step 5: Return complete route analysis
         return RouteAnalysisResponse(

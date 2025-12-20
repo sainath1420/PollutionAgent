@@ -12,7 +12,7 @@ cd ..
 
 # Frontend setup
 echo "📦 Setting up frontend..."
-cd frontend
+cd depricated_frontend
 npm install
 cd ..
 

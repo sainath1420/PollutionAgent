@@ -6,7 +6,7 @@ from models import FusedData, Location, PollutionData, WeatherData, TrendIndicat
 class FusionAgent:
     """Agent responsible for fusing and normalizing data from multiple sources."""
     
-    # Baseline values for Hyderabad (can be made dynamic)
+    # Baseline values for pollution thresholds (can be made location-specific)
     BASELINE_PM25 = 50.0  # µg/m³
     BASELINE_PM10 = 80.0  # µg/m³
     BASELINE_NO2 = 40.0   # µg/m³

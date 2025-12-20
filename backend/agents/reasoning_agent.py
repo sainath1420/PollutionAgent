@@ -1,16 +1,35 @@
-"""Reasoning Agent - Uses Gemini LLM to explain pollution causes."""
-import google.generativeai as genai
+"""Reasoning Agent - Uses Agno Agent to explain pollution causes."""
+from agno.agent import Agent
+from agno.models.openai import OpenAIChat
 from typing import Dict, Any
 from models import FusedData, ReasoningResult, Location, RouteComparison, Route
 from config import settings
 
 
 class ReasoningAgent:
-    """Agent responsible for reasoning about pollution causes using LLM."""
+    """Agent responsible for reasoning about pollution causes using Agno Agent."""
     
     def __init__(self):
-        genai.configure(api_key=settings.gemini_api_key)
-        self.model = genai.GenerativeModel('gemini-pro')
+        # Create Agno agent for reasoning
+        self.agent = Agent(
+            name="ReasoningAgent",
+            model=OpenAIChat(
+                id="gpt-4o-mini",
+                api_key=settings.openai_api_key
+            ),
+            instructions="""You are an environmental expert analyzing air pollution data. 
+Your task is to explain why air quality is at a certain level, identify pollution sources, 
+and provide evidence-backed reasoning. Always respond in JSON format with these keys:
+- explanation: string (detailed explanation)
+- primary_cause: string (main cause of pollution)
+- secondary_factors: array of strings (contributing factors)
+- confidence_score: number 0-100 (confidence in assessment)
+- sources: array of strings (identified pollution sources)
+- health_advisory: string (optional health advice if AQI is unhealthy)
+
+Consider wind patterns, weather conditions, time of day, and known pollution sources.""",
+            markdown=False,
+        )
     
     async def reason_about_pollution(
         self,
@@ -37,10 +56,18 @@ class ReasoningAgent:
             # Parse response
             reasoning = self._parse_reasoning_response(response, fused_data)
             
-            return reasoning
+            # Validate that we got real reasoning, not fallback
+            if reasoning.explanation and len(reasoning.explanation) > 50:
+                return reasoning
+            else:
+                # If response is too short, use data-driven fallback
+                print("LLM response too short, using data-driven reasoning")
+                return self._generate_fallback_reasoning(fused_data)
             
         except Exception as e:
-            # Fallback reasoning if LLM fails
+            # Log the error for debugging
+            print(f"Reasoning agent error: {str(e)}")
+            # Fallback to data-driven reasoning (not hardcoded)
             return self._generate_fallback_reasoning(fused_data)
     
     def _build_reasoning_prompt(
@@ -52,10 +79,17 @@ class ReasoningAgent:
         pollution = fused_data.pollution
         weather = fused_data.weather
         
-        prompt = f"""You are an environmental expert analyzing air pollution data for Hyderabad, India.
+        # Build location string dynamically
+        location_str = f"{location.latitude}, {location.longitude}"
+        if location.address:
+            location_str = location.address
+        elif location.city:
+            location_str = f"{location.city}, {location.country or ''}"
+        
+        prompt = f"""You are an environmental expert analyzing air pollution data.
 
-Location: {location.latitude}, {location.longitude}
-{f"Address: {location.address}" if location.address else ""}
+Location: {location_str}
+Coordinates: {location.latitude}, {location.longitude}
 
 Current Pollution Data:
 - PM2.5: {pollution.pm25} µg/m³
@@ -94,18 +128,28 @@ Format your response as JSON with these keys:
 Consider:
 - Wind direction and speed (affects pollution dispersion)
 - Time of day (traffic patterns)
-- Known industrial areas in Hyderabad
+- Local geography and known pollution sources in the area
 - Construction activity
 - Weather conditions affecting pollution
 """
         return prompt
     
     def _generate_reasoning(self, prompt: str) -> str:
-        """Generate reasoning using Gemini."""
+        """Generate reasoning using Agno Agent."""
         try:
-            response = self.model.generate_content(prompt)
-            return response.text
+            # Use Agno agent to generate reasoning
+            response = self.agent.run(
+                input=prompt,
+                stream=False
+            )
+            
+            if not response or not response.content:
+                raise Exception("Empty response from Agno agent")
+            
+            return response.content
         except Exception as e:
+            # Log the actual error for debugging
+            print(f"Agno Agent error: {str(e)}")
             raise Exception(f"Failed to generate reasoning: {str(e)}")
     
     def _parse_reasoning_response(
@@ -144,59 +188,173 @@ Consider:
         response_text: str,
         fused_data: FusedData
     ) -> ReasoningResult:
-        """Parse text response when JSON parsing fails."""
-        # Extract key information from text
-        explanation = response_text[:500]  # First 500 chars
+        """Parse text response when JSON parsing fails - extract info from actual LLM response."""
+        import re
         
-        # Determine primary cause from data
-        primary_cause = "Multiple factors"
-        if fused_data.pollution.pm25 and fused_data.pollution.pm25 > 100:
-            primary_cause = "High PM2.5 levels from particulate matter"
-        elif fused_data.pollution.no2 and fused_data.pollution.no2 > 80:
-            primary_cause = "Elevated NO₂ from traffic and industry"
+        # Use the full response as explanation
+        explanation = response_text.strip()
+        if len(explanation) > 1000:
+            explanation = explanation[:1000] + "..."
+        
+        # Try to extract structured info from text using patterns
+        primary_cause = None
+        secondary_factors = []
+        sources = []
+        
+        # Look for patterns in the text
+        cause_patterns = [
+            r"primary cause[:\s]+([^\.\n]+)",
+            r"main reason[:\s]+([^\.\n]+)",
+            r"caused by[:\s]+([^\.\n]+)",
+        ]
+        
+        for pattern in cause_patterns:
+            match = re.search(pattern, explanation, re.IGNORECASE)
+            if match:
+                primary_cause = match.group(1).strip()
+                break
+        
+        # Extract factors
+        factors_pattern = r"(?:secondary|contributing|additional).*?factors?[:\s]+([^\.\n]+)"
+        match = re.search(factors_pattern, explanation, re.IGNORECASE)
+        if match:
+            factors_text = match.group(1)
+            secondary_factors = [f.strip() for f in re.split(r'[,;]', factors_text) if f.strip()]
+        
+        # Extract sources
+        sources_pattern = r"(?:sources?|origins?)[:\s]+([^\.\n]+)"
+        match = re.search(sources_pattern, explanation, re.IGNORECASE)
+        if match:
+            sources_text = match.group(1)
+            sources = [s.strip() for s in re.split(r'[,;]', sources_text) if s.strip()]
+        
+        # Fallback to data-driven analysis if extraction fails
+        if not primary_cause:
+            pollution = fused_data.pollution
+            if pollution.pm25 and pollution.pm25 > 100:
+                primary_cause = f"High PM2.5 levels ({pollution.pm25} µg/m³) from particulate matter sources"
+            elif pollution.no2 and pollution.no2 > 80:
+                primary_cause = f"Elevated NO₂ levels ({pollution.no2} µg/m³) from traffic and industrial emissions"
+            elif pollution.aqi and pollution.aqi > 150:
+                primary_cause = "Elevated air pollution levels (AQI > 150)"
+            else:
+                primary_cause = "Multiple contributing factors based on current pollution levels"
+        
+        if not secondary_factors:
+            weather = fused_data.weather
+            secondary_factors = []
+            if weather.wind_speed < 2:
+                secondary_factors.append("Low wind speed limiting pollution dispersion")
+            if weather.humidity > 70:
+                secondary_factors.append("High humidity trapping pollutants")
+            if not secondary_factors:
+                secondary_factors = ["Weather conditions", "Local emissions"]
+        
+        if not sources:
+            pollution = fused_data.pollution
+            sources = []
+            if pollution.no2 and pollution.no2 > 50:
+                sources.append("Traffic emissions")
+            if pollution.pm25 and pollution.pm25 > 50:
+                sources.append("Industrial sources")
+            if pollution.so2 and pollution.so2 > 20:
+                sources.append("Industrial/energy production")
+            if not sources:
+                sources = ["Local emissions", "Regional transport"]
         
         # Health advisory
         health_advisory = None
         if fused_data.pollution.aqi and fused_data.pollution.aqi > 150:
-            health_advisory = "Unhealthy air quality. Sensitive groups should avoid outdoor activities."
+            health_advisory = f"Air quality is unhealthy (AQI: {fused_data.pollution.aqi}). Sensitive groups should avoid outdoor activities."
+        elif fused_data.pollution.aqi and fused_data.pollution.aqi > 100:
+            health_advisory = "Air quality is moderate. Sensitive individuals may experience minor symptoms."
         
         return ReasoningResult(
             explanation=explanation,
             primary_cause=primary_cause,
-            secondary_factors=["Weather conditions", "Traffic patterns"],
-            confidence_score=60.0,
-            sources=["Traffic", "Industry"],
+            secondary_factors=secondary_factors,
+            confidence_score=65.0,  # Lower confidence for text parsing
+            sources=sources,
             health_advisory=health_advisory
         )
     
     def _generate_fallback_reasoning(self, fused_data: FusedData) -> ReasoningResult:
-        """Generate fallback reasoning if LLM fails."""
+        """Generate data-driven fallback reasoning if LLM fails - based on actual data, not hardcoded."""
         pollution = fused_data.pollution
         weather = fused_data.weather
         
-        explanation = f"The air quality index is {pollution.aqi} ({pollution.aqi_level.value if pollution.aqi_level else 'Unknown'}). "
+        # Build explanation from actual data
+        explanation_parts = []
+        explanation_parts.append(f"Air quality index: {pollution.aqi} ({pollution.aqi_level.value if pollution.aqi_level else 'Unknown'})")
         
         if pollution.pm25:
-            explanation += f"PM2.5 levels are at {pollution.pm25} µg/m³. "
+            pm25_status = "high" if pollution.pm25 > 100 else "moderate" if pollution.pm25 > 50 else "low"
+            explanation_parts.append(f"PM2.5: {pollution.pm25} µg/m³ ({pm25_status})")
+        
         if pollution.no2:
-            explanation += f"NO₂ levels are at {pollution.no2} µg/m³. "
+            no2_status = "high" if pollution.no2 > 80 else "moderate" if pollution.no2 > 50 else "low"
+            explanation_parts.append(f"NO₂: {pollution.no2} µg/m³ ({no2_status})")
         
-        explanation += f"Current weather shows {weather.wind_speed} m/s winds from {self._wind_direction_name(weather.wind_direction)} direction. "
+        if pollution.o3:
+            explanation_parts.append(f"O₃: {pollution.o3} µg/m³")
         
-        primary_cause = "Multiple contributing factors"
+        wind_dir = self._wind_direction_name(weather.wind_direction)
+        explanation_parts.append(f"Weather: {weather.wind_speed} m/s winds from {wind_dir}, {weather.temperature}°C, {weather.humidity}% humidity")
+        
+        explanation = ". ".join(explanation_parts) + "."
+        
+        # Determine primary cause from actual data
+        primary_cause = None
         if pollution.pm25 and pollution.pm25 > 100:
-            primary_cause = "High particulate matter (PM2.5) from various sources"
+            primary_cause = f"High PM2.5 particulate matter ({pollution.pm25} µg/m³) - likely from traffic, construction, or industrial sources"
+        elif pollution.no2 and pollution.no2 > 80:
+            primary_cause = f"Elevated NO₂ levels ({pollution.no2} µg/m³) - primarily from vehicle emissions and industrial activity"
+        elif pollution.o3 and pollution.o3 > 100:
+            primary_cause = f"High ozone levels ({pollution.o3} µg/m³) - formed by chemical reactions in sunlight"
+        elif pollution.aqi and pollution.aqi > 150:
+            primary_cause = "Elevated air pollution from multiple sources"
+        else:
+            primary_cause = "Moderate pollution levels from local sources"
         
+        # Determine secondary factors from weather data
+        secondary_factors = []
+        if weather.wind_speed < 2:
+            secondary_factors.append(f"Low wind speed ({weather.wind_speed} m/s) limiting pollution dispersion")
+        if weather.humidity > 70:
+            secondary_factors.append(f"High humidity ({weather.humidity}%) trapping pollutants")
+        if weather.visibility and weather.visibility < 5000:
+            secondary_factors.append(f"Reduced visibility ({weather.visibility}m) indicating high particulate concentration")
+        if not secondary_factors:
+            secondary_factors = [f"Weather conditions ({weather.description})", "Local emission patterns"]
+        
+        # Determine sources from pollutant levels
+        sources = []
+        if pollution.no2 and pollution.no2 > 50:
+            sources.append("Traffic emissions")
+        if pollution.pm25 and pollution.pm25 > 50:
+            sources.append("Particulate sources (traffic/construction)")
+        if pollution.so2 and pollution.so2 > 20:
+            sources.append("Industrial/energy production")
+        if pollution.co and pollution.co > 1:
+            sources.append("Vehicle exhaust")
+        if not sources:
+            sources = ["Local emissions", "Regional transport"]
+        
+        # Health advisory based on actual AQI
         health_advisory = None
-        if pollution.aqi and pollution.aqi > 150:
-            health_advisory = "Air quality is unhealthy. Limit outdoor activities, especially for sensitive groups."
+        if pollution.aqi and pollution.aqi > 200:
+            health_advisory = f"Very unhealthy air quality (AQI: {pollution.aqi}). Everyone should avoid outdoor activities."
+        elif pollution.aqi and pollution.aqi > 150:
+            health_advisory = f"Unhealthy air quality (AQI: {pollution.aqi}). Sensitive groups should avoid outdoor activities."
+        elif pollution.aqi and pollution.aqi > 100:
+            health_advisory = "Moderate air quality. Sensitive individuals may experience minor symptoms."
         
         return ReasoningResult(
             explanation=explanation,
             primary_cause=primary_cause,
-            secondary_factors=["Traffic emissions", "Weather conditions"],
-            confidence_score=50.0,
-            sources=["Traffic", "Industry"],
+            secondary_factors=secondary_factors,
+            confidence_score=50.0,  # Lower confidence for fallback
+            sources=sources,
             health_advisory=health_advisory
         )
     

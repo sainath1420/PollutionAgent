@@ -83,7 +83,8 @@ class ReasoningResult(BaseModel):
 class Evidence(BaseModel):
     """Evidence agent output."""
     aqi_trend_summary: str = Field(description="Summary of AQI trends")
-    satellite_image_url: Optional[str] = Field(None, description="URL to satellite image")
+    satellite_image_url: Optional[str] = Field(None, description="Legacy field - kept for backward compatibility")
+    satellite_images: Optional[Dict[str, Any]] = Field(None, description="Legacy field - kept for backward compatibility")
     reasoning_trace: Dict[str, Any] = Field(default_factory=dict, description="Structured reasoning trace")
     confidence_score: float = Field(ge=0, le=100, description="Confidence score")
     data_sources: List[str] = Field(default_factory=list, description="Data sources used")

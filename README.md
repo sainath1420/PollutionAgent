@@ -110,7 +110,7 @@ This system behaves like an **environmental investigator**, not a dashboard.
 │     - WAQI (Air Quality)                │
 │     - OpenWeather (Weather)             │
 │     - Google Maps (Routing)             │
-│     - Sentinel-5P (Satellite Data)      │
+│     - OpenWeather Air Pollution API    │
 └─────────────────────────────────────────┘
 ```
 
@@ -166,6 +166,25 @@ CopilotKit enables:
 ### UI Features
 
 * 🗺️ Route selection & visualization
+* 📊 **Pollution Dashboard** with comprehensive metrics:
+  * **AQI Metrics Display:**
+    * PM2.5 (Particulate Matter 2.5µm)
+    * PM10 (Particulate Matter 10µm)
+    * NO₂ (Nitrogen Dioxide)
+    * O₃ (Ozone)
+    * CO (Carbon Monoxide)
+    * SO₂ (Sulfur Dioxide)
+  * **Trend Indicators:**
+    * ↑ Spike detected
+    * ↓ Normal levels
+    * → Stable
+  * **Color-coded AQI levels:**
+    * 🟢 Good (0-50)
+    * 🟡 Moderate (51-100)
+    * 🟠 Unhealthy for Sensitive Groups (101-150)
+    * 🔴 Unhealthy (151-200)
+    * 🟣 Very Unhealthy (201-300)
+    * ⚫ Hazardous (300+)
 * 🚦 Pollution-aware route health dashboard
 * 🧠 Plain-language explanation panel
 * 💬 Conversational Q&A
@@ -174,10 +193,29 @@ CopilotKit enables:
 
 ## 🌐 External APIs & Data Sources
 
-* **WAQI** – Air quality data (PM2.5, PM10, NO₂, etc.)
+### Ground-Based Data
+* **WAQI (World Air Quality Index)** – Primary air quality data source
+  * PM2.5, PM10, NO₂, O₃, CO, SO₂
+  * Real-time data from monitoring stations
+  * Rate Limit: 1000 requests/day (free tier)
+
+### Weather Data
 * **OpenWeather** – Weather & wind context
-* **Google Maps** – Routing, geolocation
-* **Sentinel-5P** – Satellite pollution visualization (cached for demo reliability)
+  * Temperature, humidity, wind speed/direction
+  * Atmospheric pressure, visibility
+  * Rate Limit: 60 calls/minute (free tier)
+
+### Satellite-Derived Data
+* **OpenWeather Air Pollution API** – Satellite-enhanced pollution data
+  * Uses satellite observations + ground sensors
+  * Provides PM2.5, PM10, NO₂, O₃, CO, SO₂
+  * 4-day forecast available
+
+### Routing & Maps
+* **Google Maps Directions API** – Route options and geometry
+  * Multiple route alternatives
+  * Distance and duration calculations
+  * Polyline encoding for visualization
 
 ---
 
@@ -260,7 +298,7 @@ uvicorn main:app --reload --port 8000
 ### 🎨 Frontend Setup
 
 ```bash
-cd frontend
+cd depricated_frontend
 npm install
 ```
 
@@ -307,19 +345,19 @@ Open:
 
 ```bash
 docker build -t pollutionagent-backend ./backend
-docker build -t pollutionagent-frontend ./frontend
+docker build -t pollutionagent-depricated_frontend ./depricated_frontend
 ```
 
 ```bash
 gcloud builds submit --tag gcr.io/PROJECT_ID/pollutionagent-backend
-gcloud builds submit --tag gcr.io/PROJECT_ID/pollutionagent-frontend
+gcloud builds submit --tag gcr.io/PROJECT_ID/pollutionagent-depricated_frontend
 ```
 
 Deploy services:
 
 ```bash
 gcloud run deploy pollutionagent-backend --image gcr.io/PROJECT_ID/pollutionagent-backend
-gcloud run deploy pollutionagent-frontend --image gcr.io/PROJECT_ID/pollutionagent-frontend
+gcloud run deploy pollutionagent-depricated_frontend --image gcr.io/PROJECT_ID/pollutionagent-depricated_frontend
 ```
 
 ---

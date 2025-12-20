@@ -13,7 +13,9 @@ class RouteDataAgent:
     
     def __init__(self):
         self.data_agent = DataAgent()
-        self.google_maps_api_key = settings.google_maps_api_key
+        # Google Maps API - commented out for now (requires billing setup)
+        # self.google_maps_api_key = settings.google_maps_api_key
+        self.google_maps_api_key = settings.google_maps_api_key if settings.google_maps_api_key else None
         self.directions_base_url = "https://maps.googleapis.com/maps/api/directions/json"
     
     async def get_routes(
@@ -289,6 +291,9 @@ class RouteDataAgent:
         """
         Analyze multiple routes and return Route objects with pollution data.
         
+        NOTE: Requires Google Maps API key. Currently disabled.
+        Set GOOGLE_MAPS_API_KEY in .env to enable.
+        
         Args:
             origin: Start location
             destination: End location
@@ -298,6 +303,15 @@ class RouteDataAgent:
         Returns:
             List of Route objects with pollution analysis
         """
+        # Check if Google Maps API is available
+        if not self.google_maps_api_key:
+            raise ValueError(
+                "Google Maps API key not configured. "
+                "Route analysis is currently disabled. "
+                "To enable: Set GOOGLE_MAPS_API_KEY in .env file. "
+                "See GOOGLE_MAPS_BILLING_SETUP.md for setup instructions."
+            )
+        
         # Get routes from Google Maps
         routes_data = await self.get_routes(origin, destination, travel_mode, alternatives)
         

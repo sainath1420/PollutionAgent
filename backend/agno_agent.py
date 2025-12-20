@@ -1,18 +1,56 @@
 """Agno-based agent system for PollutionAgent with AG-UI integration."""
+AGNO_AVAILABLE = False
+AGUI_AVAILABLE = False
+
+# Try to import Agno core components FIRST (before config to avoid circular issues)
 try:
     from agno.agent.agent import Agent
-    from agno.app.agui.app import AGUIApp
     from agno.models.google import Gemini
     from agno.tools import Toolkit
     AGNO_AVAILABLE = True
-except ImportError:
+    # Agno is installed successfully - no warning needed
+except ImportError as e:
     AGNO_AVAILABLE = False
-    print("Warning: Agno not installed. Install with: pip install agno ag-ui-protocol")
+    # Check if agno package exists at all
+    import importlib.util
+    spec = importlib.util.find_spec("agno")
+    if spec is None:
+        # Agno not installed - this is expected if user doesn't have it
+        pass  # Don't print warning - it's optional
+    else:
+        # Agno package exists but import failed - might be version/path issue
+        pass  # Silent - will work without Agno
 
+# Try to import AG-UI (separate package or different path in newer versions)
+if AGNO_AVAILABLE:
+    try:
+        # Try different possible import paths for AG-UI
+        try:
+            from agno.app.agui.app import AGUIApp
+            AGUI_AVAILABLE = True
+        except ImportError:
+            try:
+                from agno.integrations.agui import AGUIApp
+                AGUI_AVAILABLE = True
+            except ImportError:
+                # AG-UI might be a separate package or not available in this version
+                AGUI_AVAILABLE = False
+                # Silent - backend works without AG-UI (CopilotKit can work without AG-UI)
+    except Exception:
+        AGUI_AVAILABLE = False
+
+# Now import other dependencies (after Agno check)
 from typing import Optional
 import httpx
 from datetime import datetime
-from config import settings
+
+# Import config with error handling
+try:
+    from config import settings
+except Exception:
+    # Config not available - will fail when actually used
+    settings = None
+
 from models import Location, PollutionData, WeatherData, FusedData, ReasoningResult
 
 # Import our existing agents for reuse
@@ -60,7 +98,7 @@ class PollutionAgentTools:
         reasoning = await self.reasoning_agent.reason_about_pollution(fused_data, location)
         
         # Generate evidence
-        evidence = self.evidence_agent.generate_evidence(fused_data, reasoning, location)
+        evidence = await self.evidence_agent.generate_evidence(fused_data, reasoning, location)
         
         return {
             "location": {
@@ -244,6 +282,10 @@ def create_pollution_agent():
         ]
     )
     
+    # Check if settings are available
+    if not settings:
+        raise ValueError("Settings not loaded. Check .env file configuration.")
+    
     # Create agent with Gemini
     agent = Agent(
         name="PollutionAgent",
@@ -288,18 +330,26 @@ def create_agui_app():
     """Create AG-UI app for CopilotKit integration."""
     
     if not AGNO_AVAILABLE:
+        print("Agno not available. AG-UI app cannot be created.")
+        return None
+    
+    if not AGUI_AVAILABLE:
+        print("AG-UI not available in this Agno version. AG-UI app cannot be created.")
         return None
     
     agent = create_pollution_agent()
     if not agent:
         return None
     
-    agui_app = AGUIApp(
-        agent=agent,
-        name="PollutionAgent",
-        app_id="pollutionagent",
-        description="An AI-powered environmental investigator that explains why air pollution is happening — not just how bad it is.",
-    )
-    
-    return agui_app
+    try:
+        agui_app = AGUIApp(
+            agent=agent,
+            name="PollutionAgent",
+            app_id="pollutionagent",
+            description="An AI-powered environmental investigator that explains why air pollution is happening — not just how bad it is.",
+        )
+        return agui_app
+    except Exception as e:
+        print(f"Error creating AG-UI app: {e}")
+        return None
 

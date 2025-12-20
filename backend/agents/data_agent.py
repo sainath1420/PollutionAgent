@@ -4,6 +4,7 @@ from typing import Dict, Any, Optional
 from datetime import datetime
 from config import settings
 from models import PollutionData, WeatherData, Location, AQILevel
+from agents.satellite_data_agent import SatelliteDataAgent
 
 
 class DataAgent:
@@ -14,6 +15,7 @@ class DataAgent:
         self.openweather_base_url = settings.openweather_base_url
         self.waqi_token = settings.waqi_api_key
         self.openweather_key = settings.openweather_api_key
+        self.satellite_agent = SatelliteDataAgent()
     
     async def fetch_pollution_data(self, location: Location) -> PollutionData:
         """
@@ -59,6 +61,46 @@ class DataAgent:
                 raise Exception(f"Failed to fetch pollution data: {str(e)}")
             except Exception as e:
                 raise Exception(f"Error processing pollution data: {str(e)}")
+    
+    async def reverse_geocode(self, location: Location) -> Optional[str]:
+        """
+        Get location name from coordinates using OpenWeather reverse geocoding.
+        
+        Args:
+            location: Geographic location
+            
+        Returns:
+            Location name string or None if geocoding fails
+        """
+        url = f"{self.openweather_base_url}/weather"
+        params = {
+            "lat": location.latitude,
+            "lon": location.longitude,
+            "appid": self.openweather_key,
+            "units": "metric"
+        }
+        
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            try:
+                response = await client.get(url, params=params)
+                response.raise_for_status()
+                data = response.json()
+                
+                # Extract location name from OpenWeather response
+                name = data.get("name", "")
+                country = data.get("sys", {}).get("country", "")
+                
+                if name:
+                    location_name = name
+                    if country:
+                        location_name += f", {country}"
+                    return location_name
+                
+                return None
+                
+            except Exception:
+                # Silently fail - geocoding is optional
+                return None
     
     async def fetch_weather_data(self, location: Location) -> WeatherData:
         """
@@ -107,24 +149,38 @@ class DataAgent:
     
     async def fetch_all_data(self, location: Location) -> Dict[str, Any]:
         """
-        Fetch both pollution and weather data concurrently.
+        Fetch pollution, weather, and satellite data concurrently.
         
         Args:
             location: Geographic location
             
         Returns:
-            Dictionary with pollution and weather data
+            Dictionary with pollution, weather, and satellite data
         """
         import asyncio
         
+        # Fetch ground-based data
         pollution_task = self.fetch_pollution_data(location)
         weather_task = self.fetch_weather_data(location)
         
-        pollution, weather = await asyncio.gather(pollution_task, weather_task)
+        # Fetch satellite data in parallel
+        satellite_task = self.satellite_agent.fetch_satellite_pollution_data(location)
+        
+        pollution, weather, satellite_data = await asyncio.gather(
+            pollution_task, weather_task, satellite_task,
+            return_exceptions=True
+        )
+        
+        # Merge satellite data with ground data if available
+        if isinstance(pollution, PollutionData) and isinstance(satellite_data, dict):
+            pollution = self.satellite_agent.merge_satellite_with_ground_data(
+                pollution, satellite_data
+            )
         
         return {
             "pollution": pollution,
-            "weather": weather
+            "weather": weather,
+            "satellite_sources": satellite_data.get("sources", []) if isinstance(satellite_data, dict) else []
         }
     
     @staticmethod

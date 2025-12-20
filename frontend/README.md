@@ -1,45 +1,72 @@
-# PollutionAgent Frontend
+# Frontend - PollutionAgent
 
-Next.js frontend with CopilotKit integration for AI-powered UI.
+React-based frontend for PollutionAgent. For full project documentation, see the main [README.md](../README.md).
 
 ## Quick Start
 
-1. **Install dependencies:**
-   ```bash
-   npm install
-   # or
-   yarn install
-   ```
+### 1. Install Dependencies
 
-2. **Configure environment:**
-   ```bash
-   cp .env.example .env.local
-   # Edit .env.local with your API keys
-   ```
+```bash
+npm install
+```
 
-3. **Run development server:**
-   ```bash
-   npm run dev
-   # or
-   yarn dev
-   ```
+### 2. Environment Variables (Optional)
 
-4. **Open browser:**
-   ```
-   http://localhost:3000
-   ```
+Create `.env` file:
 
-## Components
+```env
+VITE_API_URL=http://localhost:8000/api
+VITE_GOOGLE_MAPS_API_KEY=your_key_here
+```
 
-- **MapComponent**: Google Maps integration for location selection
-- **PollutionDashboard**: Real-time AQI metrics display
-- **ExplanationPanel**: AI reasoning and explanations
-- **EvidenceSection**: Evidence and proof display
-- **ChatInterface**: Conversational AI chat
+### 3. Run Development Server
 
-## Environment Variables
+```bash
+npm run dev
+```
 
-- `NEXT_PUBLIC_API_URL`: Backend API URL (default: http://localhost:8000)
-- `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`: Google Maps API key
-- `NEXT_PUBLIC_COPILOTKIT_API_KEY`: CopilotKit API key (optional)
+Frontend will start on `http://localhost:5173`
 
+## Available Scripts
+
+- `npm run dev` - Start development server
+- `npm run build` - Build for production
+- `npm run preview` - Preview production build
+- `npm run lint` - Run ESLint
+
+## Project Structure
+
+```
+frontend/
+├── src/
+│   ├── components/      # React components
+│   │   ├── ChatInterface.tsx
+│   │   ├── MapView.tsx
+│   │   └── ...
+│   ├── lib/
+│   │   └── api/        # API client functions
+│   └── config/         # Configuration
+├── public/             # Static assets
+└── package.json
+```
+
+## Features
+
+- **Interactive Map** - Click to analyze pollution at any location
+- **Chat Interface** - Natural language interaction with AI agent
+- **Pollution Dashboard** - Real-time air quality metrics
+- **Route Analysis** - Compare routes for healthiest commute
+
+## Backend Connection
+
+The frontend connects to the backend API at `http://localhost:8000/api` by default.
+
+Make sure the backend is running before starting the frontend.
+
+## Troubleshooting
+
+- **Backend Not Running:** Start backend first (`cd backend && python main.py`)
+- **Map Not Loading:** Check `VITE_GOOGLE_MAPS_API_KEY` (optional)
+- **CORS Errors:** Backend should have CORS enabled (already configured)
+
+For detailed setup instructions, see [SETUP.md](../SETUP.md).

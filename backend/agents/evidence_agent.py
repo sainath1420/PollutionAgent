@@ -7,7 +7,10 @@ from models import FusedData, ReasoningResult, Evidence, Location
 class EvidenceAgent:
     """Agent responsible for generating evidence and proof."""
     
-    def generate_evidence(
+    def __init__(self):
+        pass
+    
+    async def generate_evidence(
         self,
         fused_data: FusedData,
         reasoning: ReasoningResult,
@@ -27,9 +30,6 @@ class EvidenceAgent:
         # Generate AQI trend summary
         trend_summary = self._generate_trend_summary(fused_data)
         
-        # Generate satellite image URL (cached/placeholder)
-        satellite_url = self._generate_satellite_url(location)
-        
         # Create reasoning trace
         reasoning_trace = self._create_reasoning_trace(fused_data, reasoning)
         
@@ -40,13 +40,13 @@ class EvidenceAgent:
         data_sources = [
             "World Air Quality Index (WAQI)",
             "OpenWeather API",
-            "Google Maps",
-            "Sentinel-5P Satellite Data (cached)"
+            "Google Maps (optional)"
         ]
         
         return Evidence(
             aqi_trend_summary=trend_summary,
-            satellite_image_url=satellite_url,
+            satellite_image_url=None,
+            satellite_images=None,
             reasoning_trace=reasoning_trace,
             confidence_score=confidence,
             data_sources=data_sources
@@ -82,17 +82,6 @@ class EvidenceAgent:
         
         return summary
     
-    def _generate_satellite_url(self, location: Location) -> Optional[str]:
-        """
-        Generate satellite image URL.
-        
-        Note: In production, this would fetch from Google Earth Engine.
-        For demo purposes, we use a placeholder or cached image.
-        """
-        # Placeholder URL - in production, generate from Earth Engine
-        # For now, return None or a placeholder
-        return None
-        # Example: return f"https://api.example.com/satellite/{location.latitude}/{location.longitude}"
     
     def _create_reasoning_trace(
         self,
