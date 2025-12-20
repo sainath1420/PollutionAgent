@@ -1,3 +1,4 @@
+import { config } from '@/config/env';
 import axiosInstance from './axios-instance';
 
 export interface Location {
@@ -87,7 +88,7 @@ const pollutionAnalysisApi = {
       
       // Handle different types of errors
       if (error.code === 'ECONNREFUSED' || error.code === 'ERR_NETWORK') {
-        throw new Error('Cannot connect to backend server. Please ensure the backend is running on http://localhost:8000');
+        throw new Error(`Cannot connect to backend server. Please ensure the backend is running on ${config.apiUrl}`);
       }
       
       if (error.response) {
