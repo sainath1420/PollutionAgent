@@ -26,7 +26,13 @@ class DataAgent:
             
         Returns:
             PollutionData object with AQI metrics
+            
+        Raises:
+            Exception: If WAQI API key is not configured or API call fails
         """
+        if not self.waqi_token:
+            raise Exception("WAQI API key is not configured. Please set WAQI_API_KEY in your .env file.")
+        
         url = f"{self.waqi_base_url}/feed/geo:{location.latitude};{location.longitude}/"
         params = {"token": self.waqi_token}
         
@@ -171,8 +177,26 @@ class DataAgent:
             return_exceptions=True
         )
         
-        # Merge satellite data with ground data if available
-        if isinstance(pollution, PollutionData) and isinstance(satellite_data, dict):
+        # Handle weather errors
+        if isinstance(weather, Exception):
+            raise Exception(f"Failed to fetch weather data: {str(weather)}")
+        
+        # Handle pollution data - fallback to satellite if WAQI fails
+        if isinstance(pollution, Exception):
+            # Log the actual error for debugging
+            error_msg = str(pollution)
+            print(f"WAQI API error: {error_msg}")
+            
+            # WAQI failed, try to use satellite data as primary source
+            if isinstance(satellite_data, dict) and satellite_data.get("openweather"):
+                # Use OpenWeather satellite data as primary pollution source
+                pollution = satellite_data["openweather"]
+                print(f"WAQI API unavailable, using OpenWeather Air Pollution data: {str(pollution)}")
+            else:
+                # No pollution data available from any source
+                raise Exception(f"Failed to fetch pollution data: {error_msg}. Please configure WAQI_API_KEY or ensure OpenWeather API is working.")
+        elif isinstance(pollution, PollutionData) and isinstance(satellite_data, dict):
+            # Both WAQI and satellite data available - merge them
             pollution = self.satellite_agent.merge_satellite_with_ground_data(
                 pollution, satellite_data
             )

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ChevronRight, Leaf, LayoutDashboard, History, Settings, MapPin } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { ChevronRight, ChevronLeft, Leaf, LayoutDashboard, History, Settings, MapPin } from 'lucide-react';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -9,11 +10,35 @@ interface SidebarProps {
 }
 
 const Sidebar = ({ isOpen, onToggle, activeItem: externalActiveItem, onItemClick }: SidebarProps) => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [internalActiveItem, setInternalActiveItem] = useState('dashboard');
-  const activeItem = externalActiveItem || internalActiveItem;
+  
+  // Get active item from route or prop
+  const getActiveItemFromPath = (path: string): string => {
+    if (path === '/' || path === '/dashboard') return 'dashboard';
+    if (path === '/travel') return 'travel';
+    if (path === '/history') return 'history';
+    if (path === '/settings') return 'settings';
+    return 'dashboard';
+  };
+  
+  const activeItem = externalActiveItem || getActiveItemFromPath(location.pathname) || internalActiveItem;
   
   const handleItemClick = (item: string) => {
     setInternalActiveItem(item);
+    
+    // Navigate to route
+    const routeMap: Record<string, string> = {
+      'dashboard': '/dashboard',
+      'travel': '/travel',
+      'history': '/history',
+      'settings': '/settings',
+    };
+    
+    const route = routeMap[item] || '/dashboard';
+    navigate(route);
+    
     if (onItemClick) {
       onItemClick(item);
     }
@@ -29,19 +54,24 @@ const Sidebar = ({ isOpen, onToggle, activeItem: externalActiveItem, onItemClick
       <div className={`p-3 flex items-center ${isOpen ? 'justify-between' : 'justify-center'} border-b border-slate-200/50 transition-all duration-500`}>
         {isOpen ? (
           <>
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-primary/30 to-primary/20 border border-primary/40 flex items-center justify-center shadow-md shadow-primary/20">
-                <Leaf className="w-3.5 h-3.5 text-primary" />
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-primary/30 to-primary/20 border border-primary/40 flex items-center justify-center shadow-md shadow-primary/20">
+                  <Leaf className="w-3.5 h-3.5 text-primary" />
+                </div>
+                <h1 className="bg-gradient-to-r from-primary via-primary to-blue-400 bg-clip-text text-transparent text-sm font-semibold tracking-tight">
+                  PollutionAtlas
+                </h1>
               </div>
-              <h1 className="bg-gradient-to-r from-primary via-primary to-blue-400 bg-clip-text text-transparent text-sm font-semibold tracking-tight">
-                PollutionAgent
-              </h1>
+              <p className="text-[10px] text-slate-500 ml-9 leading-tight">
+                Breathe easier, travel smarter
+              </p>
             </div>
             <button
               onClick={onToggle}
               className="w-7 h-7 rounded-xl bg-slate-100/50 hover:bg-slate-100 border border-slate-200/50 flex items-center justify-center transition-all"
             >
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              <ChevronLeft className="w-3.5 h-3.5 text-slate-500" />
             </button>
           </>
         ) : (

@@ -33,9 +33,11 @@ app = FastAPI(
 )
 
 # CORS middleware
+# Get CORS origins from settings, or use ["*"] as fallback
+cors_origins = settings.cors_origin_list if settings.cors_origin_list else ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, specify allowed origins
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -68,6 +70,12 @@ async def root():
 async def health_check():
     """Health check endpoint."""
     return {"status": "healthy"}
+
+
+@app.get("/api/health")
+async def api_health_check():
+    """API health check endpoint."""
+    return {"status": "healthy", "message": "API is operational"}
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)

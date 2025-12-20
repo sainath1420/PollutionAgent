@@ -1,4 +1,6 @@
-# 🌍 PollutionAgent
+# 🌍 PollutionAtlas
+
+**Breathe easier, travel smarter**
 
 **An AI-powered environmental investigator for healthier daily commuting**
 
@@ -27,16 +29,16 @@
 
 ## 🎯 Project Overview
 
-**PollutionAgent** is an agentic AI system designed to help people make **health-aware daily commuting decisions** by understanding air pollution across different travel routes.
+**PollutionAtlas** is an agentic AI system designed to help people make **health-aware daily commuting decisions** by understanding air pollution across different travel routes.
 
-Unlike traditional air quality dashboards or navigation apps that only show AQI values or optimize for speed, PollutionAgent acts as an **environmental investigator for daily movement** that:
+Unlike traditional air quality dashboards or navigation apps that only show AQI values or optimize for speed, PollutionAtlas acts as an **environmental investigator for daily movement** that:
 
 🔍 Analyzes pollution exposure across multiple routes  
 💡 Explains *why* a route becomes unhealthy  
 📊 Provides actionable route recommendations  
 💬 Communicates decisions in plain, conversational language  
 
-PollutionAgent focuses on **how air pollution impacts everyday travel**, not just static locations.
+PollutionAtlas focuses on **how air pollution impacts everyday travel**, not just static locations.
 
 ---
 
@@ -62,7 +64,7 @@ As a result, people unknowingly inhale **higher pollution every day**, even when
 
 ## ✅ Solution Summary
 
-PollutionAgent acts as a **smart environmental travel companion**.
+PollutionAtlas acts as a **smart environmental travel companion**.
 
 It:
 
@@ -118,7 +120,7 @@ This system behaves like an **environmental investigator**, not a dashboard.
 
 ## 🤖 AI Agent Architecture (Agno Framework)
 
-PollutionAgent uses a **multi-agent, role-based architecture**, where each agent has one clear responsibility.
+PollutionAtlas uses a **multi-agent, role-based architecture**, where each agent has one clear responsibility.
 
 ### 📊 Route Data Agent
 
@@ -267,8 +269,8 @@ CopilotKit enables:
 ### 🔧 Backend Setup
 
 ```bash
-git clone https://github.com/sainath1420/PollutionAgent.git
-cd PollutionAgent
+git clone https://github.com/sainath1420/PollutionAtlas.git
+cd PollutionAtlas
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 cd backend
@@ -325,7 +327,7 @@ Open:
 
 1. Enter **start location and destination**
 2. System evaluates multiple routes
-3. PollutionAgent recommends the healthiest route
+3. PollutionAtlas recommends the healthiest route
 4. Environmental changes are detected in real time
 5. Agent explains *why* a route degrades
 6. Cleaner alternatives are suggested
@@ -414,14 +416,14 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 ## 📧 Contact
 
-**Project:** PollutionAgent  
-**Email:** pollutionagent.team@gmail.com  
-**GitHub:** [https://github.com/sainath1420/PollutionAgent](https://github.com/sainath1420/PollutionAgent)
+**Project:** PollutionAtlas  
+**Email:** pollutionatlas.team@gmail.com  
+**GitHub:** [https://github.com/sainath1420/PollutionAtlas](https://github.com/sainath1420/PollutionAtlas)
 
 ---
 
 ### 🏁 One-Line Summary
 
-> **PollutionAgent helps people choose healthier routes by understanding and explaining air pollution during daily travel.**
+> **PollutionAtlas helps people choose healthier routes by understanding and explaining air pollution during daily travel. Breathe easier, travel smarter.**
 
 ---

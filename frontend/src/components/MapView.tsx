@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { GoogleMap, Marker, Polyline, useJsApiLoader, Circle } from '@react-google-maps/api';
 import { Route } from '@/lib/api/travel';
-import { Navigation } from 'lucide-react';
+import { Navigation, ZoomIn, ZoomOut } from 'lucide-react';
 import { PollutionSource } from '@/lib/api/pollution-detection';
+import { AnalysisResponse } from '@/lib/api/pollution-analysis';
+import AnalysisMapCard from './AnalysisMapCard';
 
 const typeLabels: Record<PollutionSource['type'], string> = {
   illegal_dumping: 'Illegal Dumping',
@@ -18,17 +20,21 @@ interface MapViewProps {
   destination?: { lat: number; lng: number };
   onMapClick?: (location: { lat: number; lng: number }) => void;
   pollutionSources?: PollutionSource[];
+  analysisData?: { location: { lat: number; lng: number }; analysis: AnalysisResponse } | null;
+  onAnalysisCardClose?: () => void;
 }
 
-const libraries: ("drawing" | "geometry" | "localContext" | "places" | "visualization")[] = ['places'];
+const libraries: ("drawing" | "geometry" | "places" | "visualization")[] = ['places'];
 
-const MapView = ({ route, startLocation, destination, onMapClick, pollutionSources = [] }: MapViewProps) => {
+const MapView = ({ route, startLocation, destination, onMapClick, pollutionSources = [], analysisData, onAnalysisCardClose }: MapViewProps) => {
   const defaultCenter = { lat: 20.5937, lng: 78.9629 }; // Center of India
   const defaultZoom = 5;
   
   const mapRef = useRef<google.maps.Map | null>(null);
   const [currentLocation, setCurrentLocation] = useState<google.maps.LatLngLiteral | null>(null);
   const [clickedPin, setClickedPin] = useState<google.maps.LatLngLiteral | null>(null);
+  const [mapCenter, setMapCenter] = useState<google.maps.LatLngLiteral>(defaultCenter);
+  const [mapZoom, setMapZoom] = useState<number>(defaultZoom);
 
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
   
@@ -57,6 +63,16 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
       // Replace previous pin with new one (only one pin at a time)
       setClickedPin(location);
       
+      // Update map center and zoom state
+      setMapCenter(location);
+      setMapZoom(15); // Zoom level 15 for detailed view
+      
+      // Zoom in to the clicked location
+      if (mapRef.current) {
+        mapRef.current.setCenter(location);
+        mapRef.current.setZoom(15); // Zoom level 15 for detailed view
+      }
+      
       // Send coordinates to chat
       if (onMapClick) {
         onMapClick(location);
@@ -64,16 +80,32 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
     }
   }, [onMapClick]);
 
-  // Handle route bounds
+  // Sync clickedPin with analysisData location
   useEffect(() => {
-    if (route && route.waypoints.length > 0 && mapRef.current) {
+    if (analysisData && analysisData.location) {
+      const location = analysisData.location;
+      setClickedPin(location);
+      setMapCenter(location);
+      setMapZoom(15);
+      
+      if (mapRef.current) {
+        mapRef.current.setCenter(location);
+        mapRef.current.setZoom(15);
+      }
+    }
+  }, [analysisData]);
+
+  // Handle route bounds (only when route changes, not on every click)
+  useEffect(() => {
+    if (route && route.waypoints.length > 0 && mapRef.current && !clickedPin) {
+      // Only fit bounds if no pin is clicked (to avoid interfering with click zoom)
       const bounds = new google.maps.LatLngBounds();
       route.waypoints.forEach((wp) => {
         bounds.extend({ lat: wp.lat, lng: wp.lng });
       });
       mapRef.current.fitBounds(bounds);
     }
-  }, [route]);
+  }, [route, clickedPin]);
 
   // Get current location
   const handleGetCurrentLocation = () => {
@@ -85,6 +117,8 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
             lng: position.coords.longitude,
           };
           setCurrentLocation(location);
+          setMapCenter(location);
+          setMapZoom(15);
           
           if (mapRef.current) {
             mapRef.current.setCenter(location);
@@ -142,17 +176,22 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
     <div className="w-full h-full relative rounded-3xl overflow-hidden">
       <GoogleMap
         mapContainerStyle={{ width: '100%', height: '100%', borderRadius: '1.5rem' }}
-        center={currentLocation || defaultCenter}
-        zoom={currentLocation ? 15 : defaultZoom}
+        center={mapCenter}
+        zoom={mapZoom}
         onLoad={onLoad}
         onUnmount={onUnmount}
         onClick={handleMapClick}
         options={{
-          disableDefaultUI: false,
-          zoomControl: true,
+          disableDefaultUI: true, // Disable all default UI controls
+          zoomControl: false, // Custom zoom controls
           streetViewControl: false,
           mapTypeControl: false,
           fullscreenControl: false,
+          rotateControl: false,
+          scaleControl: false,
+          // Explicitly disable any remaining controls
+          panControl: false,
+          gestureHandling: 'cooperative',
         }}
       >
         {/* Start Location Marker */}
@@ -194,9 +233,16 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
           <Marker
             position={clickedPin}
             icon={{
-              url: 'http://maps.google.com/mapfiles/ms/icons/red-dot.png',
+              path: google.maps.SymbolPath.CIRCLE,
+              scale: 10,
+              fillColor: '#EF4444',
+              fillOpacity: 1,
+              strokeColor: '#FFFFFF',
+              strokeWeight: 3,
             }}
             title="Selected Location"
+            zIndex={1000}
+            animation={google.maps.Animation.DROP}
           />
         )}
 
@@ -253,20 +299,57 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
         })}
       </GoogleMap>
 
-      {/* Current Location Button (Bottom Right) - Google Maps Style */}
-      <button
-        onClick={handleGetCurrentLocation}
-        className="absolute bottom-4 right-4 z-10 w-11 h-11 bg-white hover:bg-slate-50 rounded-full shadow-md border border-slate-300 flex items-center justify-center transition-all hover:shadow-lg active:scale-95"
-        title="Get current location"
-        aria-label="Get current location"
-      >
-        <div className="relative w-full h-full flex items-center justify-center">
-          {/* Grey dotted circle background */}
-          <div className="absolute inset-0 rounded-full border-2 border-dashed border-slate-400 opacity-40"></div>
-          {/* Navigation icon */}
-          <Navigation className="w-5 h-5 text-slate-700 relative z-10" />
-        </div>
-      </button>
+      {/* Analysis Card */}
+      {analysisData && (
+        <AnalysisMapCard
+          location={analysisData.location}
+          analysis={analysisData.analysis}
+          onClose={() => onAnalysisCardClose?.()}
+        />
+      )}
+
+      {/* Map Controls (Bottom Right) - Compact */}
+      <div className="absolute bottom-4 right-4 z-10 flex flex-col gap-1.5 items-center">
+        {/* Current Location Button - At Top */}
+        <button
+          onClick={handleGetCurrentLocation}
+          className="w-7 h-7 bg-white/90 hover:bg-white rounded-lg shadow-md border border-slate-300/50 flex items-center justify-center transition-all hover:shadow-lg active:scale-95 backdrop-blur-sm"
+          title="Get current location"
+          aria-label="Get current location"
+        >
+          <Navigation className="w-3.5 h-3.5 text-slate-700" />
+        </button>
+
+        {/* Zoom In */}
+        <button
+          onClick={() => {
+            if (mapRef.current) {
+              const currentZoom = mapRef.current.getZoom() || 10;
+              mapRef.current.setZoom(Math.min(currentZoom + 1, 20));
+            }
+          }}
+          className="w-7 h-7 bg-white/90 hover:bg-white rounded-lg shadow-md border border-slate-300/50 flex items-center justify-center transition-all hover:shadow-lg active:scale-95 backdrop-blur-sm"
+          title="Zoom in"
+          aria-label="Zoom in"
+        >
+          <ZoomIn className="w-3.5 h-3.5 text-slate-700" />
+        </button>
+
+        {/* Zoom Out */}
+        <button
+          onClick={() => {
+            if (mapRef.current) {
+              const currentZoom = mapRef.current.getZoom() || 10;
+              mapRef.current.setZoom(Math.max(currentZoom - 1, 1));
+            }
+          }}
+          className="w-7 h-7 bg-white/90 hover:bg-white rounded-lg shadow-md border border-slate-300/50 flex items-center justify-center transition-all hover:shadow-lg active:scale-95 backdrop-blur-sm"
+          title="Zoom out"
+          aria-label="Zoom out"
+        >
+          <ZoomOut className="w-3.5 h-3.5 text-slate-700" />
+        </button>
+      </div>
     </div>
   );
 };

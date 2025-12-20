@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Routes, Route as RouterRoute, useLocation, Navigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import ChatInterface from './components/ChatInterface';
 import MapView from './components/MapView';
@@ -6,13 +7,26 @@ import RouteCard from './components/RouteCard';
 import TravelPlanner from './components/TravelPlanner';
 import { TravelResponse, Route } from './lib/api/travel';
 import { PollutionSource } from './lib/api/pollution-detection';
+import { AnalysisResponse } from './lib/api/pollution-analysis';
 
 function App() {
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeView, setActiveView] = useState('dashboard');
+  
+  // Get active view from route
+  const getActiveViewFromPath = (path: string): string => {
+    if (path === '/' || path === '/dashboard') return 'dashboard';
+    if (path === '/travel') return 'travel';
+    if (path === '/history') return 'history';
+    if (path === '/settings') return 'settings';
+    return 'dashboard';
+  };
+  
+  const activeView = getActiveViewFromPath(location.pathname);
   const [currentRoute, setCurrentRoute] = useState<Route | undefined>();
   const [showRouteCard, setShowRouteCard] = useState(false);
   const [pollutionSources, setPollutionSources] = useState<PollutionSource[]>([]);
+  const [analysisData, setAnalysisData] = useState<{ location: { lat: number; lng: number }; analysis: AnalysisResponse } | null>(null);
 
   const handleRouteUpdate = (response: TravelResponse) => {
     setCurrentRoute(response.recommendedRoute);
@@ -28,6 +42,10 @@ function App() {
 
   const handlePollutionDataUpdate = (sources: PollutionSource[]) => {
     setPollutionSources(sources);
+  };
+
+  const handleAnalysisDataUpdate = (location: { lat: number; lng: number }, analysis: AnalysisResponse) => {
+    setAnalysisData({ location, analysis });
   };
 
   const handleStartNavigation = () => {
@@ -57,74 +75,102 @@ function App() {
           isOpen={sidebarOpen} 
           onToggle={() => setSidebarOpen(!sidebarOpen)}
           activeItem={activeView}
-          onItemClick={setActiveView}
         />
       </div>
 
       {/* Main Content Card */}
       <main className="flex-1 h-full relative flex flex-row overflow-hidden rounded-3xl bg-gradient-to-br from-white/80 via-white/70 to-white/80 backdrop-blur-2xl border border-slate-200/50 shadow-xl gap-1">
-        {activeView === 'travel' ? (
-          /* Travel Planner View */
-          <div className="flex-1 h-full flex flex-row overflow-hidden">
-            <div className="flex-1 relative z-0 w-full h-full rounded-3xl overflow-hidden">
-              <MapView
-                route={currentRoute}
-                startLocation={startLocation}
-                destination={destination}
-                onMapClick={handleMapClick}
-                pollutionSources={pollutionSources}
-              />
-            </div>
-            <div className="w-96 h-full z-20 pointer-events-none p-2">
-              <div className="h-full pointer-events-auto">
-                <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
-                  <TravelPlanner 
-                    onBack={() => setActiveView('dashboard')}
-                    onRouteSelect={handleRouteSelect}
-                  />
+        <Routes>
+          {/* Dashboard Route */}
+          <RouterRoute path="/dashboard" element={
+            <>
+              {/* Map View */}
+              <div className="flex-1 relative z-0 w-full h-full rounded-3xl overflow-hidden">
+                <MapView
+                  route={currentRoute}
+                  startLocation={startLocation}
+                  destination={destination}
+                  onMapClick={handleMapClick}
+                  pollutionSources={pollutionSources}
+                  analysisData={analysisData}
+                  onAnalysisCardClose={() => setAnalysisData(null)}
+                />
+
+                {/* Route Info Card (Floating) */}
+                {showRouteCard && currentRoute && (
+                  <div className="absolute top-6 left-6 w-[320px] z-10">
+                    <RouteCard
+                      route={currentRoute}
+                      onClose={() => setShowRouteCard(false)}
+                      onStartNavigation={handleStartNavigation}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Chat Interface (Right Side - Portrait) */}
+              <div className="w-96 h-full z-20 pointer-events-none p-2">
+                <div className="h-full pointer-events-auto">
+                  <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
+                    <ChatInterface 
+                      onLocationReceived={handleMapClick}
+                      onAnalysisDataUpdate={handleAnalysisDataUpdate}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          } />
+          
+          {/* Travel Route */}
+          <RouterRoute path="/travel" element={
+            <div className="flex-1 h-full flex flex-row overflow-hidden">
+              <div className="flex-1 relative z-0 w-full h-full rounded-3xl overflow-hidden">
+                <MapView
+                  route={currentRoute}
+                  startLocation={startLocation}
+                  destination={destination}
+                  onMapClick={handleMapClick}
+                  pollutionSources={pollutionSources}
+                  analysisData={analysisData}
+                  onAnalysisCardClose={() => setAnalysisData(null)}
+                />
+              </div>
+              <div className="w-96 h-full z-20 pointer-events-none p-2">
+                <div className="h-full pointer-events-auto">
+                  <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
+                    <TravelPlanner 
+                      onRouteSelect={handleRouteSelect}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        ) : (
-          /* Default Dashboard View */
-          <>
-            {/* Map View */}
-            <div className="flex-1 relative z-0 w-full h-full rounded-3xl overflow-hidden">
-              <MapView
-                route={currentRoute}
-                startLocation={startLocation}
-                destination={destination}
-                onMapClick={handleMapClick}
-                pollutionSources={pollutionSources}
-              />
-
-              {/* Route Info Card (Floating) */}
-              {showRouteCard && currentRoute && (
-                <div className="absolute top-6 left-6 w-[320px] z-10">
-                  <RouteCard
-                    route={currentRoute}
-                    onClose={() => setShowRouteCard(false)}
-                    onStartNavigation={handleStartNavigation}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Chat Interface (Right Side - Portrait) */}
-            <div className="w-96 h-full z-20 pointer-events-none p-2">
-              <div className="h-full pointer-events-auto">
-                <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
-                  <ChatInterface 
-                    onRouteUpdate={handleRouteUpdate} 
-                    onLocationReceived={handleMapClick}
-                    onPollutionDataUpdate={handlePollutionDataUpdate}
-                  />
-                </div>
+          } />
+          
+          {/* History Route */}
+          <RouterRoute path="/history" element={
+            <div className="flex-1 h-full flex items-center justify-center">
+              <div className="text-center">
+                <h2 className="text-2xl font-bold text-slate-800 mb-2">Recent Trips</h2>
+                <p className="text-slate-600">History feature coming soon...</p>
               </div>
             </div>
-          </>
-        )}
+          } />
+          
+          {/* Settings Route */}
+          <RouterRoute path="/settings" element={
+            <div className="flex-1 h-full flex items-center justify-center">
+              <div className="text-center">
+                <h2 className="text-2xl font-bold text-slate-800 mb-2">Settings</h2>
+                <p className="text-slate-600">Settings feature coming soon...</p>
+              </div>
+            </div>
+          } />
+          
+          {/* Default redirect to dashboard */}
+          <RouterRoute path="/" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
       </main>
     </div>
   );

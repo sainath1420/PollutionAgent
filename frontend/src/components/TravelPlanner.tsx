@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, Car, TrendingUp, Leaf, Wind, Trees, AlertTriangle, RefreshCw, X, Sparkles } from 'lucide-react';
 import travelApi, { TravelResponse, Route } from '@/lib/api/travel';
 
@@ -21,12 +22,21 @@ interface RouteOption {
 }
 
 export default function TravelPlanner({ onBack, onRouteSelect }: TravelPlannerProps) {
+  const navigate = useNavigate();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [loading, setLoading] = useState(false);
   const [routes, setRoutes] = useState<RouteOption[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const [showAlert, setShowAlert] = useState(true);
+  
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+    } else {
+      navigate('/dashboard');
+    }
+  };
 
   const handleFindRoute = async () => {
     if (!from.trim() || !to.trim()) return;
@@ -160,14 +170,12 @@ export default function TravelPlanner({ onBack, onRouteSelect }: TravelPlannerPr
       {/* Header */}
       <div className="p-4 border-b border-slate-200/50">
         <div className="flex items-center gap-3 mb-4">
-          {onBack && (
-            <button
-              onClick={onBack}
-              className="w-9 h-9 rounded-xl bg-slate-100/50 hover:bg-slate-100 border border-slate-200/50 flex items-center justify-center transition-all"
-            >
-              <ArrowLeft className="w-4 h-4 text-slate-600" />
-            </button>
-          )}
+          <button
+            onClick={handleBack}
+            className="w-9 h-9 rounded-xl bg-slate-100/50 hover:bg-slate-100 border border-slate-200/50 flex items-center justify-center transition-all"
+          >
+            <ArrowLeft className="w-4 h-4 text-slate-600" />
+          </button>
           <div>
             <h2 className="text-base font-semibold text-slate-800">Route Options</h2>
             {from && to && (

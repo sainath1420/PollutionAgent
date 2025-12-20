@@ -101,8 +101,17 @@ axiosInstance.interceptors.response.use(
       }
     }
 
+    // For network errors (no response), provide helpful message
+    if (!error.response) {
+      if (error.code === 'ECONNREFUSED' || error.code === 'ERR_NETWORK') {
+        const networkError = new Error('Cannot connect to backend server. Please ensure the backend is running on http://localhost:8000');
+        (networkError as any).isNetworkError = true;
+        return Promise.reject(networkError);
+      }
+    }
+
     // For other errors, show toast and reject
-    const message = error.response?.data?.message || error.message || 'An error occurred';
+    const message = error.response?.data?.message || error.response?.data?.detail || error.message || 'An error occurred';
     
     // Only show toast for non-401 and non-404 errors to avoid duplicate messages
     if (error.response?.status !== 401 && error.response?.status !== 404) {

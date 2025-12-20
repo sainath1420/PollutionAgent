@@ -75,15 +75,34 @@ const pollutionAnalysisApi = {
    */
   analyze: async (location: { lat: number; lng: number }, address?: string): Promise<AnalysisResponse> => {
     try {
+      // Note: axiosInstance interceptor returns response.data, so response is already AnalysisResponse
       const response = await axiosInstance.post('/analyze', {
         latitude: location.lat,
         longitude: location.lng,
         address: address,
-      });
+      }) as unknown as AnalysisResponse;
       return response;
     } catch (error: any) {
       console.error('Error analyzing pollution:', error);
-      throw new Error(error.response?.data?.detail || error.message || 'Failed to analyze pollution');
+      
+      // Handle different types of errors
+      if (error.code === 'ECONNREFUSED' || error.code === 'ERR_NETWORK') {
+        throw new Error('Cannot connect to backend server. Please ensure the backend is running on http://localhost:8000');
+      }
+      
+      if (error.response) {
+        // HTTP error response
+        const detail = error.response.data?.detail || error.response.data?.message || 'Unknown server error';
+        throw new Error(detail);
+      }
+      
+      if (error.request) {
+        // Request was made but no response received
+        throw new Error('Backend server did not respond. Please check if the server is running.');
+      }
+      
+      // Other errors
+      throw new Error(error.message || 'Failed to analyze pollution. Please try again.');
     }
   },
 };

@@ -40,12 +40,14 @@ class SatelliteDataAgent:
                 response.raise_for_status()
                 data = response.json()
                 
-                if data.get("cod") != 200:
+                # OpenWeather Air Pollution API returns a list directly
+                # Check if we have valid data
+                if not data.get("list") or len(data.get("list", [])) == 0:
                     return None
                 
                 # OpenWeather Air Pollution API returns list with one item
                 air_data = data.get("list", [{}])[0]
-                components = air_data.get("main", {})
+                components = air_data.get("components", {})  # Note: it's "components", not "main"
                 aqi_value = air_data.get("aqi", 1)  # 1-5 scale, convert to 0-500
                 
                 # Convert OpenWeather AQI (1-5) to standard AQI (0-500)
@@ -56,7 +58,7 @@ class SatelliteDataAgent:
                     pm10=components.get("pm10"),
                     no2=components.get("no2"),
                     o3=components.get("o3"),
-                    co=components.get("co"),
+                    co=components.get("co"),  # OpenWeather returns CO in µg/m³
                     so2=components.get("so2"),
                     aqi=aqi_standard,
                     aqi_level=self._get_aqi_level(aqi_standard),
