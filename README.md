@@ -1,81 +1,103 @@
-# PollutionAgent 🌍
+# 🌍 PollutionAgent
 
-> An AI-powered environmental investigator that explains why air pollution is happening — not just how bad it is.
+**An AI-powered environmental investigator for healthier daily commuting**
 
-[![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-green.svg)](https://fastapi.tiangolo.com/)
-[![Next.js](https://img.shields.io/badge/Next.js-14+-black.svg)](https://nextjs.org/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+---
 
-## 📋 Table of Contents
+## 📌 Table of Contents
 
-- [Project Overview](#-project-overview)
-- [Problem Statement](#-problem-statement)
-- [Solution Summary](#-solution-summary)
-- [System Architecture](#-system-architecture)
-- [AI Agent Architecture](#-ai-agent-architecture)
-- [UI Architecture](#-ui-architecture)
-- [External APIs & Data Sources](#-external-apis--data-sources)
-- [Technology Stack](#-technology-stack)
-- [Installation & Setup](#-installation--setup)
-- [Usage](#-usage)
-- [Deployment](#-deployment)
-- [Demo Flow](#-demo-flow)
-- [Future Enhancements](#-future-enhancements)
-- [Contributing](#-contributing)
-- [License](#-license)
+* [Project Overview](#-project-overview)
+* [Problem Statement](#-problem-statement)
+* [Solution Summary](#-solution-summary)
+* [System Architecture](#-system-architecture)
+* [AI Agent Architecture](#-ai-agent-architecture)
+* [UI Architecture](#-ui-architecture)
+* [External APIs & Data Sources](#-external-apis--data-sources)
+* [Technology Stack](#-technology-stack)
+* [Installation & Setup](#-installation--setup)
+* [Usage](#-usage)
+* [Deployment](#-deployment)
+* [Demo Flow](#-demo-flow)
+* [Future Enhancements](#-future-enhancements)
+* [Contributing](#-contributing)
+* [License](#-license)
+* [Contact](#-contact)
+
+---
 
 ## 🎯 Project Overview
 
-**PollutionAgent** is an agentic AI system designed to transform how citizens and authorities understand air pollution. Unlike traditional air quality dashboards that only display AQI values, PollutionAgent acts as an environmental investigator that:
+**PollutionAgent** is an agentic AI system designed to help people make **health-aware daily commuting decisions** by understanding air pollution across different travel routes.
 
-- 🔍 **Identifies pollution sources** based on real-time data
-- 💡 **Explains sudden spikes** with evidence-backed reasoning
-- 📊 **Provides actionable insights** for citizens and authorities
-- 💬 **Answers questions** in plain, conversational language
+Unlike traditional air quality dashboards or navigation apps that only show AQI values or optimize for speed, PollutionAgent acts as an **environmental investigator for daily movement** that:
 
-### Problem Statement
+🔍 Analyzes pollution exposure across multiple routes  
+💡 Explains *why* a route becomes unhealthy  
+📊 Provides actionable route recommendations  
+💬 Communicates decisions in plain, conversational language  
 
-Existing air quality platforms only display AQI values and charts. They fail to:
+PollutionAgent focuses on **how air pollution impacts everyday travel**, not just static locations.
 
-- ❌ Identify pollution sources
-- ❌ Explain sudden spikes
-- ❌ Provide actionable insights
-- ❌ Answer citizen questions in plain language
+---
 
-### Solution Summary
+## ❗ Problem Statement
 
-PollutionAgent is an agentic AI system that:
+Daily commuters—especially people new to a city—face invisible environmental risks:
 
-1. Takes a user-selected location (via map interface)
-2. Collects live pollution, weather, and contextual data
-3. Uses reasoning agents to identify likely pollution sources
-4. Produces evidence-backed explanations
-5. Allows natural language interaction via an AI-powered UI
+* Every destination has **2–3 possible routes**
+* Navigation apps optimize only for **time or distance**
+* Pollution exposure varies significantly across routes
+* Sudden changes like traffic, rain, or construction worsen air quality
 
-**This system behaves like an environmental investigator, not a dashboard.**
+Existing platforms fail to:
+
+❌ Consider air quality while routing  
+❌ Explain *why* a route suddenly becomes unhealthy  
+❌ React to environmental changes in real time  
+❌ Help users make health-aware travel decisions  
+
+As a result, people unknowingly inhale **higher pollution every day**, even when cleaner routes exist.
+
+---
+
+## ✅ Solution Summary
+
+PollutionAgent acts as a **smart environmental travel companion**.
+
+It:
+
+* Takes a **start location and destination**
+* Evaluates **multiple route options**
+* Collects pollution, weather, and contextual data along each route
+* Recommends the **healthiest route**, not just the fastest
+* Continuously monitors conditions during travel
+* Explains and suggests alternatives when a route degrades
+
+This system behaves like an **environmental investigator**, not a dashboard.
+
+---
 
 ## 🏗️ System Architecture
 
 ```
 ┌─────────────────────────────────────────┐
 │     Frontend (CopilotKit UI)            │
-│     - React/Next.js                     │
-│     - Google Maps Integration           │
+│     - React / Next.js                   │
+│     - Google Maps Route Visualization   │
 │     - AI Chat Interface                 │
 └─────────────────┬───────────────────────┘
                   │
                   ▼
 ┌─────────────────────────────────────────┐
 │     FastAPI Backend                     │
-│     - REST API Endpoints                │
+│     - Route & Context APIs              │
 │     - Agent Orchestration               │
 └─────────────────┬───────────────────────┘
                   │
                   ▼
 ┌─────────────────────────────────────────┐
 │     Agno Multi-Agent System             │
-│     ├── Data Agent                      │
+│     ├── Route Data Agent                │
 │     ├── Fusion Agent                    │
 │     ├── Reasoning Agent (Gemini)        │
 │     ├── Evidence Agent                  │
@@ -87,491 +109,281 @@ PollutionAgent is an agentic AI system that:
 │     External APIs & Data Sources        │
 │     - WAQI (Air Quality)                │
 │     - OpenWeather (Weather)             │
-│     - Google Maps (Geolocation)         │
+│     - Google Maps (Routing)             │
 │     - Sentinel-5P (Satellite Data)      │
 └─────────────────────────────────────────┘
 ```
 
+---
+
 ## 🤖 AI Agent Architecture (Agno Framework)
 
-We use [Agno](https://github.com/agno-ai/agno) to implement a multi-agent, role-based architecture.
+PollutionAgent uses a **multi-agent, role-based architecture**, where each agent has one clear responsibility.
 
-### Agent Roles
+### 📊 Route Data Agent
 
-#### 1. 📊 Data Agent
+* Fetches pollution and weather data along route segments
+* Inputs: Start, destination, route geometry
+* Outputs: Route-level AQI + weather context
 
-**Responsibility:** Fetch live pollution and weather data for a selected location
+### 🔄 Fusion Agent
 
-**Inputs:**
-- Latitude & Longitude
+* Combines pollution, weather, and route context
+* Normalizes values across routes
+* Detects route degradation and anomalies
 
-**Outputs:**
-- AQI metrics (PM2.5, PM10, NO₂)
-- Weather context (wind speed, direction)
-- Timestamp and location metadata
+### 🧠 Reasoning Agent (Google Gemini)
 
-**Implementation:**
-- Integrates with WAQI API for air quality data
-- Integrates with OpenWeather API for meteorological data
-- Handles API rate limiting and error recovery
-
-#### 2. 🔄 Fusion Agent
-
-**Responsibility:** Combine multiple data sources into a single structured context
-
-**Tasks:**
-- Normalize AQI values across different scales
-- Compare against historical baseline
-- Detect abnormal pollution spikes
-- Correlate weather patterns with pollution levels
-
-**Outputs:**
-- Unified data structure
-- Anomaly detection flags
-- Trend indicators (↑ spike / ↓ normal)
-
-#### 3. 🧠 Reasoning Agent (LLM-powered)
-
-**Responsibility:** Explain why pollution is high
-
-**Capabilities:**
-- Correlates AQI spikes with:
-  - Wind direction and speed
-  - Known traffic zones
-  - Industrial/construction areas
-  - Time of day patterns
-- Produces probabilistic reasoning
-- Generates human-readable explanations
-
-**Powered by:** Google Gemini (LLM)
+* Explains *why* a route is better or worse
+* Correlates pollution with traffic, wind, construction, and time of day
+* Produces probabilistic, human-readable reasoning
 
 **Example Output:**
-> "The PM2.5 level is 180 µg/m³ (Unhealthy). Based on current wind patterns (NW at 12 km/h) and the location's proximity to the industrial zone 2km northeast, the elevated pollution is likely caused by industrial emissions being carried by the wind. Traffic congestion during peak hours may also contribute."
 
-#### 4. 📸 Evidence Agent
+> "Although Route A is faster, it passes through a congested industrial corridor. Due to low wind speed and morning traffic, pollution exposure is higher. Route B is recommended for better air quality."
 
-**Responsibility:** Generate explainable proof
+### 📸 Evidence Agent
 
-**Outputs:**
-- AQI trend summary (last 24 hours)
-- Cached satellite pollution overlay (NO₂/SO₂ plumes)
-- Structured reasoning trace
-- Confidence score (0-100%)
+* Generates explainable proof
+* Outputs trends, comparisons, satellite overlays, confidence scores
 
-**Implementation:**
-- Generates visual evidence from satellite data
-- Creates time-series graphs
-- Provides source attribution
+### 💬 Chat Agent
 
-#### 5. 💬 Chat Agent
+* Conversational interface for users
+* Answers *why*, *what changed*, and *what should I do*
+* Provides health advisories and recommendations
 
-**Responsibility:** Answer user questions conversationally
-
-**Example Interactions:**
-
-**User:** "Why is the air bad here right now?"
-
-**Agent:** "The air quality index is currently 180 (Unhealthy) due to elevated PM2.5 levels. Based on the data:
-
-- **Primary Cause:** Industrial emissions from the zone 2km northeast, carried by NW winds (12 km/h)
-- **Secondary Factors:** Morning traffic congestion and low wind dispersion
-- **Health Advisory:** Sensitive groups should avoid outdoor activities. Consider wearing N95 masks if going outside.
-
-Would you like more details about specific pollutants or health recommendations?"
-
-**Features:**
-- Context-aware responses
-- Follow-up question handling
-- Health advisories
-- Actionable recommendations
+---
 
 ## 🎨 UI Architecture (CopilotKit)
 
-### Why CopilotKit?
+CopilotKit enables:
 
-We use [CopilotKit](https://github.com/CopilotKit/CopilotKit) because it enables:
-
-- ✅ AI-driven UI state updates
-- ✅ Dynamic component rendering from agent responses
-- ✅ Context-aware chat integrated with application state
-- ✅ Seamless integration with React/Next.js
+* Context-aware AI explanations
+* Dynamic UI updates from agent reasoning
+* Seamless chat inside the navigation flow
 
 ### UI Features
 
-#### 🗺️ Location Selection
-- Map-based selection (Google Maps)
-- Auto-detect current location
-- Search by address or landmark
-- Pin-based location marking
+* 🗺️ Route selection & visualization
+* 🚦 Pollution-aware route health dashboard
+* 🧠 Plain-language explanation panel
+* 💬 Conversational Q&A
 
-#### 📊 Pollution Dashboard
-- **AQI Metrics Display:**
-  - PM2.5 (Particulate Matter 2.5µm)
-  - PM10 (Particulate Matter 10µm)
-  - NO₂ (Nitrogen Dioxide)
-  - O₃ (Ozone)
-  - CO (Carbon Monoxide)
-- **Trend Indicators:**
-  - ↑ Spike detected
-  - ↓ Normal levels
-  - → Stable
-- **Color-coded AQI levels:**
-  - 🟢 Good (0-50)
-  - 🟡 Moderate (51-100)
-  - 🟠 Unhealthy for Sensitive Groups (101-150)
-  - 🔴 Unhealthy (151-200)
-  - 🟣 Very Unhealthy (201-300)
-  - ⚫ Hazardous (300+)
-
-#### 🧠 Agent Explanation Panel
-- Reasoning output from AI agent
-- Source prediction with confidence scores
-- Probabilistic cause analysis
-- Real-time updates as data changes
-
-#### 🛰️ Evidence Section
-- Satellite image (cached for reliability)
-- AQI historical graph (24-hour trend)
-- Wind direction overlay
-- Pollution source heatmap
-
-#### 💬 Conversational Interface
-- Natural language chat
-- Context-aware answers
-- Follow-up question support
-- Voice input support (future)
+---
 
 ## 🌐 External APIs & Data Sources
 
-### 🌍 Air Quality Data
+* **WAQI** – Air quality data (PM2.5, PM10, NO₂, etc.)
+* **OpenWeather** – Weather & wind context
+* **Google Maps** – Routing, geolocation
+* **Sentinel-5P** – Satellite pollution visualization (cached for demo reliability)
 
-**World Air Quality Index (WAQI)**
-- **Purpose:** Live AQI data for Hyderabad and global locations
-- **Data Provided:**
-  - PM2.5, PM10, NO₂, O₃, CO, SO₂
-  - Station-level readings
-  - Historical trends
-- **API Endpoint:**
-  ```
-  https://api.waqi.info/feed/geo:{lat};{lon}/?token={API_KEY}
-  ```
-- **Rate Limits:** 1000 requests/day (free tier)
-
-### 🌬️ Weather & Wind Data
-
-**OpenWeather**
-- **Purpose:** Meteorological context for pollution analysis
-- **Data Provided:**
-  - Wind direction and speed
-  - Temperature and humidity
-  - Atmospheric pressure
-  - Visibility
-- **API Endpoint:**
-  ```
-  https://api.openweathermap.org/data/2.5/weather?lat={lat}&lon={lon}&appid={API_KEY}
-  ```
-- **Rate Limits:** 60 calls/minute (free tier)
-
-### 🛰️ Satellite Pollution Data
-
-**Sentinel-5P (via Google Earth Engine)**
-- **Purpose:** NO₂ / SO₂ plume visualization
-- **Usage:**
-  - Evidence generation
-  - Cached for demo reliability
-  - Visual pollution source identification
-- **Note:** Requires Google Cloud Platform account with Earth Engine API enabled
-
-### 🗺️ Maps & Geolocation
-
-**Google Maps**
-- **Purpose:** Location selection and visualization
-- **Features:**
-  - Interactive map interface
-  - AQI pin overlays
-  - Contextual understanding
-  - Geocoding and reverse geocoding
-- **APIs Used:**
-  - Maps JavaScript API
-  - Geocoding API
-  - Places API
+---
 
 ## 🛠️ Technology Stack
 
 ### Backend
-- **Python 3.10+**
-- **FastAPI** - Modern, fast web framework
-- **Agno** - Agent orchestration framework
-- **Google Gemini** - LLM for reasoning
-- **Pydantic** - Data validation
-- **httpx** - Async HTTP client
-- **python-dotenv** - Environment variable management
+
+* Python 3.10+
+* FastAPI
+* Agno (Agent Orchestration)
+* Google Gemini (LLM)
+* Pydantic, httpx
 
 ### Frontend
-- **React 18+**
-- **Next.js 14+** - React framework with SSR
-- **CopilotKit** - AI-powered UI framework
-- **Google Maps JS SDK** - Map integration
-- **Tailwind CSS** - Styling
-- **TypeScript** - Type safety
+
+* React 18+
+* Next.js 14+
+* CopilotKit
+* Google Maps JS SDK
+* Tailwind CSS
+* TypeScript
 
 ### Infrastructure
-- **Google Cloud Run** - Serverless deployment
-- **Docker** - Containerization
-- **GitHub Actions** - CI/CD (optional)
+
+* Google Cloud Run
+* Docker
+* GitHub Actions (optional)
+
+---
 
 ## 📦 Installation & Setup
 
 ### Prerequisites
 
-- Python 3.10 or higher
-- Node.js 18+ and npm/yarn
-- Google Cloud Platform account (for Gemini API)
-- API Keys:
-  - WAQI API token
-  - OpenWeather API key
-  - Google Maps API key
-  - Google Gemini API key
+* Python 3.10+
+* Node.js 18+
+* npm or yarn
+* Google Cloud account
 
-### Backend Setup
+### Required API Keys
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/yourusername/PollutionAgent.git
-   cd PollutionAgent
-   ```
-
-2. **Create virtual environment:**
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-
-3. **Install dependencies:**
-   ```bash
-   cd backend
-   pip install -r requirements.txt
-   ```
-
-4. **Configure environment variables:**
-   ```bash
-   cp .env.example .env
-   ```
-   
-   Edit `.env` with your API keys:
-   ```env
-   WAQI_API_KEY=your_waqi_token
-   OPENWEATHER_API_KEY=your_openweather_key
-   GOOGLE_MAPS_API_KEY=your_google_maps_key
-   GEMINI_API_KEY=your_gemini_key
-   GOOGLE_CLOUD_PROJECT=your_gcp_project
-   ```
-
-5. **Run the backend:**
-   ```bash
-   uvicorn main:app --reload --port 8000
-   ```
-
-### Frontend Setup
-
-1. **Navigate to frontend directory:**
-   ```bash
-   cd frontend
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   # or
-   yarn install
-   ```
-
-3. **Configure environment variables:**
-   ```bash
-   cp .env.example .env.local
-   ```
-   
-   Edit `.env.local`:
-   ```env
-   NEXT_PUBLIC_API_URL=http://localhost:8000
-   NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your_google_maps_key
-   NEXT_PUBLIC_COPILOTKIT_API_KEY=your_copilotkit_key
-   ```
-
-4. **Run the frontend:**
-   ```bash
-   npm run dev
-   # or
-   yarn dev
-   ```
-
-5. **Open your browser:**
-   ```
-   http://localhost:3000
-   ```
-
-## 🚀 Usage
-
-### Basic Workflow
-
-1. **Select Location:**
-   - Click on the map or use the search bar
-   - Current location is auto-detected if permissions granted
-
-2. **View Pollution Data:**
-   - Dashboard displays real-time AQI metrics
-   - Color-coded indicators show pollution levels
-
-3. **Get AI Explanation:**
-   - Reasoning agent automatically analyzes the data
-   - Explanation panel shows likely causes and confidence
-
-4. **Explore Evidence:**
-   - View satellite overlays
-   - Check historical trends
-   - Review wind patterns
-
-5. **Ask Questions:**
-   - Use the chat interface to ask natural language questions
-   - Get contextual, evidence-backed answers
-
-### Example Queries
-
-- "Why is the air quality bad here?"
-- "What's causing the pollution spike?"
-- "Is it safe to exercise outdoors?"
-- "What are the main pollution sources?"
-- "How does wind affect pollution here?"
-
-## 🌐 Deployment
-
-### Google Cloud Run Deployment
-
-1. **Build Docker image:**
-   ```bash
-   docker build -t pollutionagent-backend ./backend
-   docker build -t pollutionagent-frontend ./frontend
-   ```
-
-2. **Push to Google Container Registry:**
-   ```bash
-   gcloud builds submit --tag gcr.io/PROJECT_ID/pollutionagent-backend
-   gcloud builds submit --tag gcr.io/PROJECT_ID/pollutionagent-frontend
-   ```
-
-3. **Deploy to Cloud Run:**
-   ```bash
-   gcloud run deploy pollutionagent-backend \
-     --image gcr.io/PROJECT_ID/pollutionagent-backend \
-     --platform managed \
-     --region us-central1 \
-     --allow-unauthenticated
-   
-   gcloud run deploy pollutionagent-frontend \
-     --image gcr.io/PROJECT_ID/pollutionagent-frontend \
-     --platform managed \
-     --region us-central1 \
-     --allow-unauthenticated
-   ```
-
-4. **Set environment variables:**
-   ```bash
-   gcloud run services update pollutionagent-backend \
-     --set-env-vars WAQI_API_KEY=xxx,OPENWEATHER_API_KEY=xxx
-   ```
-
-### Environment Variables for Production
-
-Ensure all API keys and configuration are set in Cloud Run environment variables or Google Secret Manager.
-
-## 🎬 Demo Flow
-
-**Total demo time: ~90 seconds**
-
-1. **Location Selection (10s)**
-   - User selects a location on the map
-   - System fetches coordinates
-
-2. **Data Collection (15s)**
-   - PollutionAgent fetches live AQI data
-   - Weather data retrieved
-   - Historical baseline loaded
-
-3. **Analysis (20s)**
-   - System detects abnormal pollution (if any)
-   - Fusion agent normalizes and correlates data
-   - Reasoning agent processes context
-
-4. **Explanation (15s)**
-   - Reasoning agent explains likely cause
-   - Evidence panel displays supporting data
-   - Confidence scores shown
-
-5. **Interaction (30s)**
-   - User asks a question via chat
-   - Agent responds with contextual explanation
-   - Follow-up questions handled
-
-## 🔮 Future Enhancements
-
-### Short-term (1-3 months)
-- ✅ Real-time satellite streaming (live Sentinel-5P data)
-- ✅ IoT sensor integration (hybrid data sources)
-- ✅ Mobile app (React Native)
-- ✅ Multi-language support
-
-### Medium-term (3-6 months)
-- ✅ Pollution forecasting (3–6 hours ahead)
-- ✅ Automated alerts to authorities
-- ✅ Historical pattern analysis
-- ✅ Machine learning model for source prediction
-
-### Long-term (6-12 months)
-- ✅ City-scale rollout (multiple cities)
-- ✅ Community reporting integration
-- ✅ Policy impact analysis
-- ✅ Carbon footprint tracking
-- ✅ Integration with smart city platforms
-
-## 🤝 Contributing
-
-We welcome contributions! Please follow these steps:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Development Guidelines
-
-- Follow PEP 8 for Python code
-- Use TypeScript for frontend code
-- Write tests for new features
-- Update documentation as needed
-- Ensure all agents are properly documented
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- **Agno Framework** - For agent orchestration
-- **CopilotKit** - For AI-powered UI components
-- **WAQI** - For air quality data
-- **OpenWeather** - For meteorological data
-- **Google** - For Maps, Gemini, and Earth Engine APIs
-
-## 📧 Contact
-
-For questions, suggestions, or collaboration opportunities:
-
-- **Project Lead:** [Your Name]
-- **Email:** [your.email@example.com]
-- **GitHub:** [@yourusername]
+* WAQI
+* OpenWeather
+* Google Maps (with Directions API enabled)
+* Google Gemini
 
 ---
 
-**PollutionAgent** - *Making air quality understandable, one location at a time.* 🌍✨
+### 🔧 Backend Setup
 
+```bash
+git clone https://github.com/sainath1420/PollutionAgent.git
+cd PollutionAgent
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+cd backend
+pip install -r requirements.txt
+```
+
+Create `backend/.env`:
+
+```env
+WAQI_API_KEY=your_key
+OPENWEATHER_API_KEY=your_key
+GOOGLE_MAPS_API_KEY=your_key
+GEMINI_API_KEY=your_key
+GOOGLE_CLOUD_PROJECT=your_project
+ENVIRONMENT=development
+BACKEND_URL=http://localhost:8000
+```
+
+Run backend:
+
+```bash
+uvicorn main:app --reload --port 8000
+```
+
+---
+
+### 🎨 Frontend Setup
+
+```bash
+cd frontend
+npm install
+```
+
+Create `frontend/.env.local`:
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:8000
+NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your_key
+NEXT_PUBLIC_COPILOTKIT_API_KEY=your_key
+```
+
+Run frontend:
+
+```bash
+npm run dev
+```
+
+Open:
+👉 [http://localhost:3000](http://localhost:3000)
+
+---
+
+## 🚀 Usage
+
+1. Enter **start location and destination**
+2. System evaluates multiple routes
+3. PollutionAgent recommends the healthiest route
+4. Environmental changes are detected in real time
+5. Agent explains *why* a route degrades
+6. Cleaner alternatives are suggested
+7. Users ask follow-up questions conversationally
+
+### Example Queries
+
+* "Find me the healthiest route from my location to Hyderabad Airport"
+* "Compare pollution exposure for routes to my office"
+* "Why is Route A showing high pollution?"
+* "What's the best time to travel to avoid pollution?"
+* "Alert me if my current route becomes unhealthy"
+
+---
+
+## 🌐 Deployment (Google Cloud Run)
+
+```bash
+docker build -t pollutionagent-backend ./backend
+docker build -t pollutionagent-frontend ./frontend
+```
+
+```bash
+gcloud builds submit --tag gcr.io/PROJECT_ID/pollutionagent-backend
+gcloud builds submit --tag gcr.io/PROJECT_ID/pollutionagent-frontend
+```
+
+Deploy services:
+
+```bash
+gcloud run deploy pollutionagent-backend --image gcr.io/PROJECT_ID/pollutionagent-backend
+gcloud run deploy pollutionagent-frontend --image gcr.io/PROJECT_ID/pollutionagent-frontend
+```
+
+---
+
+## 🎬 Demo Flow (Hackathon-Ready)
+
+1. **User enters start & destination** (10s)
+2. **System suggests pollution-aware route** (15s)
+3. **Environmental condition changes** (20s)
+4. **Agent explains the cause** (15s)
+5. **Evidence is shown** (10s)
+6. **User asks follow-up questions** (20s)
+
+**Total demo time: ~90 seconds**
+
+---
+
+## 🔮 Future Enhancements
+
+### Short-Term
+
+* Live satellite updates
+* Mobile app
+* Multi-language support
+
+### Medium-Term
+
+* Pollution forecasting
+* Automated alerts
+* Historical pattern analysis
+
+### Long-Term
+
+* City-scale rollout
+* Smart city integrations
+* Policy & planning insights
+
+---
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Commit changes
+4. Open a Pull Request
+
+---
+
+## 📄 License
+
+MIT License - see [LICENSE](LICENSE) file for details.
+
+---
+
+## 📧 Contact
+
+**Project:** PollutionAgent  
+**Email:** pollutionagent.team@gmail.com  
+**GitHub:** [https://github.com/sainath1420/PollutionAgent](https://github.com/sainath1420/PollutionAgent)
+
+---
+
+### 🏁 One-Line Summary
+
+> **PollutionAgent helps people choose healthier routes by understanding and explaining air pollution during daily travel.**
+
+---

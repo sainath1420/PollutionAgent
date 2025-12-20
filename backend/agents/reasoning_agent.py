@@ -1,7 +1,7 @@
 """Reasoning Agent - Uses Gemini LLM to explain pollution causes."""
 import google.generativeai as genai
 from typing import Dict, Any
-from models import FusedData, ReasoningResult, Location
+from models import FusedData, ReasoningResult, Location, RouteComparison, Route
 from config import settings
 
 

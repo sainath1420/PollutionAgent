@@ -5,9 +5,14 @@ from fastapi.responses import JSONResponse
 from typing import Optional
 import uvicorn
 
-from models import Location, AnalysisResponse, ChatRequest, ChatMessage
+from models import (
+    Location, AnalysisResponse, ChatRequest, ChatMessage,
+    RouteRequest, RouteAnalysisResponse
+)
 from agents import (
     DataAgent,
+    RouteDataAgent,
+    RouteFusionAgent,
     FusionAgent,
     ReasoningAgent,
     EvidenceAgent,
@@ -46,8 +51,10 @@ if agui_app:
         print(f"Warning: Could not mount AG-UI app: {e}")
         print("Falling back to standard FastAPI endpoints only")
 
-# Initialize agents for legacy endpoints
+# Initialize agents
 data_agent = DataAgent()
+route_data_agent = RouteDataAgent()
+route_fusion_agent = RouteFusionAgent()
 fusion_agent = FusionAgent()
 reasoning_agent = ReasoningAgent()
 evidence_agent = EvidenceAgent()
@@ -172,6 +179,78 @@ async def get_weather_data(lat: float, lon: float):
         return weather
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch weather data: {str(e)}")
+
+
+@app.post("/api/analyze-routes", response_model=RouteAnalysisResponse)
+async def analyze_routes(request: RouteRequest):
+    """
+    Analyze multiple routes and recommend the healthiest one.
+    
+    This endpoint:
+    1. Gets multiple route options from Google Maps
+    2. Analyzes pollution along each route
+    3. Compares routes and recommends the healthiest
+    4. Provides reasoning and evidence
+    """
+    try:
+        # Step 1: Get and analyze routes
+        routes = await route_data_agent.analyze_routes(
+            origin=request.origin,
+            destination=request.destination,
+            travel_mode=request.travel_mode,
+            alternatives=request.alternatives
+        )
+        
+        if not routes:
+            raise HTTPException(status_code=404, detail="No routes found")
+        
+        # Step 2: Compare routes
+        route_comparison = route_fusion_agent.compare_routes(routes)
+        
+        # Step 3: Generate reasoning
+        reasoning = await reasoning_agent.reason_about_routes(route_comparison)
+        
+        # Step 4: Generate evidence
+        # Use the recommended route for evidence
+        recommended_route = next(
+            (r for r in routes if r.route_id == route_comparison.recommended_route_id),
+            routes[0]
+        )
+        
+        # Create a simplified fused data for evidence generation
+        from models import FusedData, PollutionData, WeatherData, TrendIndicator
+        # Use average pollution from recommended route
+        avg_pollution = PollutionData(
+            aqi=int(recommended_route.average_aqi) if recommended_route.average_aqi else None,
+            pm25=sum(s.pollution.pm25 for s in recommended_route.segments if s.pollution.pm25) / len([s for s in recommended_route.segments if s.pollution.pm25]) if recommended_route.segments else None
+        )
+        # Use weather from first segment
+        weather = recommended_route.segments[0].weather if recommended_route.segments else WeatherData(
+            temperature=25.0, humidity=60, wind_speed=5.0, wind_direction=0,
+            pressure=1013.0, description="Unknown"
+        )
+        
+        fused_data = FusedData(
+            location=recommended_route.start_location,
+            pollution=avg_pollution,
+            weather=weather,
+            trend=TrendIndicator.STABLE,
+            anomaly_detected=False
+        )
+        
+        evidence = evidence_agent.generate_evidence(fused_data, reasoning, recommended_route.start_location)
+        
+        # Step 5: Return complete route analysis
+        return RouteAnalysisResponse(
+            route_comparison=route_comparison,
+            reasoning=reasoning,
+            evidence=evidence
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Route analysis failed: {str(e)}")
 
 
 if __name__ == "__main__":

@@ -74,10 +74,11 @@ export default function Home() {
               </p>
               <div className="text-xs text-gray-400 space-y-1">
                 <p>Try asking:</p>
+                <p>"Find me the healthiest route from my location to Hyderabad Airport"</p>
+                <p>"Compare routes to my office"</p>
                 <p>"Show me pollution data for Hyderabad"</p>
-                <p>"Analyze air quality at my current location"</p>
-                <p>"Why is the air bad here?"</p>
-                <p>"Compare pollution at two locations"</p>
+                <p>"Why is Route A showing high pollution?"</p>
+                <p>"What's the best route to avoid pollution?"</p>
               </div>
               {location && (
                 <p className="text-xs mt-4 text-gray-400">

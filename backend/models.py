@@ -104,10 +104,60 @@ class ChatRequest(BaseModel):
     conversation_history: List[ChatMessage] = Field(default_factory=list, description="Conversation history")
 
 
+class RouteSegment(BaseModel):
+    """A segment of a route with pollution data."""
+    start_location: Location
+    end_location: Location
+    distance_meters: float = Field(description="Distance in meters")
+    duration_seconds: int = Field(description="Duration in seconds")
+    pollution: PollutionData
+    weather: WeatherData
+    polyline: Optional[str] = Field(None, description="Encoded polyline for visualization")
+
+
+class Route(BaseModel):
+    """A complete route with multiple segments."""
+    route_id: str = Field(description="Unique route identifier")
+    summary: str = Field(description="Route summary (e.g., 'via Highway 401')")
+    start_location: Location
+    end_location: Location
+    total_distance_meters: float = Field(description="Total distance in meters")
+    total_duration_seconds: int = Field(description="Total duration in seconds")
+    segments: List[RouteSegment] = Field(default_factory=list, description="Route segments")
+    average_aqi: Optional[float] = Field(None, description="Average AQI along route")
+    max_aqi: Optional[float] = Field(None, description="Maximum AQI along route")
+    pollution_exposure_score: float = Field(ge=0, le=100, description="Overall pollution exposure score (0-100, lower is better)")
+    health_rating: str = Field(description="Health rating: Excellent, Good, Moderate, Poor, Unhealthy")
+
+
+class RouteComparison(BaseModel):
+    """Comparison of multiple routes."""
+    routes: List[Route] = Field(description="List of routes to compare")
+    recommended_route_id: str = Field(description="ID of recommended route")
+    comparison_summary: str = Field(description="Summary of route comparison")
+    timestamp: datetime = Field(default_factory=datetime.now)
+
+
+class RouteRequest(BaseModel):
+    """Request for route analysis."""
+    origin: Location = Field(description="Start location")
+    destination: Location = Field(description="Destination location")
+    travel_mode: str = Field(default="driving", description="Travel mode: driving, walking, bicycling, transit")
+    alternatives: bool = Field(default=True, description="Whether to return alternative routes")
+
+
 class AnalysisResponse(BaseModel):
     """Complete analysis response."""
     location: Location
     fused_data: FusedData
+    reasoning: ReasoningResult
+    evidence: Evidence
+    timestamp: datetime = Field(default_factory=datetime.now)
+
+
+class RouteAnalysisResponse(BaseModel):
+    """Route analysis response."""
+    route_comparison: RouteComparison
     reasoning: ReasoningResult
     evidence: Evidence
     timestamp: datetime = Field(default_factory=datetime.now)
