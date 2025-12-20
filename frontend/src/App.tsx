@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Routes, Route as RouterRoute, useLocation, Navigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import ChatInterface from './components/ChatInterface';
+import WelcomeScreen from './components/WelcomeScreen';
 import MapView from './components/MapView';
 import RouteCard from './components/RouteCard';
 import TravelPlanner from './components/TravelPlanner';
 import { TravelResponse, Route } from './lib/api/travel';
 import { PollutionSource } from './lib/api/pollution-detection';
 import { AnalysisResponse } from './lib/api/pollution-analysis';
+import pollutionAnalysisApi from './lib/api/pollution-analysis';
 
 function App() {
   const location = useLocation();
@@ -27,16 +29,55 @@ function App() {
   const [showRouteCard, setShowRouteCard] = useState(false);
   const [pollutionSources, setPollutionSources] = useState<PollutionSource[]>([]);
   const [analysisData, setAnalysisData] = useState<{ location: { lat: number; lng: number }; analysis: AnalysisResponse } | null>(null);
+  const [mapResetKey, setMapResetKey] = useState(0);
+  const [hasClickedMap, setHasClickedMap] = useState(false); // Track if user has clicked on map
+
+  // Reset map state when navigating to non-map routes or when route changes
+  useEffect(() => {
+    const isMapRoute = location.pathname === '/dashboard' || location.pathname === '/travel';
+    
+    if (!isMapRoute) {
+      // Clear map-related state when navigating away from map routes
+      setAnalysisData(null);
+      setPollutionSources([]);
+      setCurrentRoute(undefined);
+      setShowRouteCard(false);
+      setHasClickedMap(false); // Reset map click state
+      // Increment reset key to trigger map reset
+      setMapResetKey(prev => prev + 1);
+    } else if (location.pathname === '/dashboard') {
+      // Reset map click state when navigating to dashboard
+      setHasClickedMap(false);
+    }
+  }, [location.pathname]);
 
   const handleRouteUpdate = (response: TravelResponse) => {
     setCurrentRoute(response.recommendedRoute);
     setShowRouteCard(true);
   };
 
-  const handleMapClick = (location: { lat: number; lng: number }) => {
-    // Send location to chat interface
-    if ((window as any).handleMapLocationMessage) {
-      (window as any).handleMapLocationMessage(location);
+  const handleMapClick = async (location: { lat: number; lng: number }) => {
+    // Mark that user has clicked on map
+    setHasClickedMap(true);
+    
+    // Call backend API directly to analyze the location
+    try {
+      const analysisResponse = await pollutionAnalysisApi.analyze(location);
+      
+      // Update analysis data for map display
+      handleAnalysisDataUpdate(location, analysisResponse);
+      
+      // Also send location to chat interface if it's mounted
+      if ((window as any).handleMapLocationMessage) {
+        (window as any).handleMapLocationMessage(location);
+      }
+    } catch (error: any) {
+      console.error('Error analyzing location:', error);
+      // Still show chat interface even if backend call fails
+      // The chat interface will handle displaying the error message
+      if ((window as any).handleMapLocationMessage) {
+        (window as any).handleMapLocationMessage(location);
+      }
     }
   };
 
@@ -94,6 +135,7 @@ function App() {
                   pollutionSources={pollutionSources}
                   analysisData={analysisData}
                   onAnalysisCardClose={() => setAnalysisData(null)}
+                  resetKey={mapResetKey}
                 />
 
                 {/* Route Info Card (Floating) */}
@@ -108,14 +150,18 @@ function App() {
                 )}
               </div>
 
-              {/* Chat Interface (Right Side - Portrait) */}
+              {/* Right Side Panel - Welcome Screen or Chat Interface */}
               <div className="w-96 h-full z-20 pointer-events-none p-2">
                 <div className="h-full pointer-events-auto">
                   <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
-                    <ChatInterface 
-                      onLocationReceived={handleMapClick}
-                      onAnalysisDataUpdate={handleAnalysisDataUpdate}
-                    />
+                    {hasClickedMap ? (
+                      <ChatInterface 
+                        onLocationReceived={handleMapClick}
+                        onAnalysisDataUpdate={handleAnalysisDataUpdate}
+                      />
+                    ) : (
+                      <WelcomeScreen />
+                    )}
                   </div>
                 </div>
               </div>
@@ -134,6 +180,7 @@ function App() {
                   pollutionSources={pollutionSources}
                   analysisData={analysisData}
                   onAnalysisCardClose={() => setAnalysisData(null)}
+                  resetKey={mapResetKey}
                 />
               </div>
               <div className="w-96 h-full z-20 pointer-events-none p-2">

@@ -22,19 +22,49 @@ interface MapViewProps {
   pollutionSources?: PollutionSource[];
   analysisData?: { location: { lat: number; lng: number }; analysis: AnalysisResponse } | null;
   onAnalysisCardClose?: () => void;
+  resetKey?: string | number; // Key to force reset when route changes
 }
 
 const libraries: ("drawing" | "geometry" | "places" | "visualization")[] = ['places'];
 
-const MapView = ({ route, startLocation, destination, onMapClick, pollutionSources = [], analysisData, onAnalysisCardClose }: MapViewProps) => {
-  const defaultCenter = { lat: 20.5937, lng: 78.9629 }; // Center of India
-  const defaultZoom = 5;
-  
+// Constants outside component to prevent recreation on every render
+const DEFAULT_CENTER = { lat: 20.5937, lng: 78.9629 }; // Center of India
+const DEFAULT_ZOOM = 5;
+
+const MapView = ({ route, startLocation, destination, onMapClick, pollutionSources = [], analysisData, onAnalysisCardClose, resetKey }: MapViewProps) => {
   const mapRef = useRef<google.maps.Map | null>(null);
   const [currentLocation, setCurrentLocation] = useState<google.maps.LatLngLiteral | null>(null);
   const [clickedPin, setClickedPin] = useState<google.maps.LatLngLiteral | null>(null);
-  const [mapCenter, setMapCenter] = useState<google.maps.LatLngLiteral>(defaultCenter);
-  const [mapZoom, setMapZoom] = useState<number>(defaultZoom);
+  const [mapCenter, setMapCenter] = useState<google.maps.LatLngLiteral>(DEFAULT_CENTER);
+  const [mapZoom, setMapZoom] = useState<number>(DEFAULT_ZOOM);
+  const shouldUpdateZoom = useRef(false); // Flag to control when to update zoom prop
+  const lastResetKey = useRef<number | string | undefined>(undefined); // Track last reset key to prevent duplicate resets
+
+  // Reset map state when resetKey changes (route change)
+  useEffect(() => {
+    // Only reset if resetKey has actually changed
+    if (resetKey !== undefined && resetKey !== lastResetKey.current) {
+      lastResetKey.current = resetKey;
+      
+      // Reset all map state
+      setClickedPin(null);
+      setMapCenter(DEFAULT_CENTER);
+      setMapZoom(DEFAULT_ZOOM);
+      setCurrentLocation(null);
+      
+      // Reset map view
+      if (mapRef.current) {
+        mapRef.current.setCenter(DEFAULT_CENTER);
+        mapRef.current.setZoom(DEFAULT_ZOOM);
+      }
+      
+      // Close analysis card if open
+      if (onAnalysisCardClose) {
+        onAnalysisCardClose();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey]); // Only depend on resetKey
 
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
   
@@ -63,14 +93,16 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
       // Replace previous pin with new one (only one pin at a time)
       setClickedPin(location);
       
-      // Update map center and zoom state
-      setMapCenter(location);
-      setMapZoom(15); // Zoom level 15 for detailed view
-      
-      // Zoom in to the clicked location
+      // Zoom in to the clicked location - do this directly on the map
       if (mapRef.current) {
+        shouldUpdateZoom.current = true;
+        setMapZoom(15); // Update state first
         mapRef.current.setCenter(location);
         mapRef.current.setZoom(15); // Zoom level 15 for detailed view
+        // State will be updated by onZoomChanged handler
+        setTimeout(() => {
+          shouldUpdateZoom.current = false;
+        }, 200);
       }
       
       // Send coordinates to chat
@@ -85,12 +117,16 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
     if (analysisData && analysisData.location) {
       const location = analysisData.location;
       setClickedPin(location);
-      setMapCenter(location);
-      setMapZoom(15);
       
       if (mapRef.current) {
+        shouldUpdateZoom.current = true;
+        setMapCenter(location);
+        setMapZoom(15);
         mapRef.current.setCenter(location);
         mapRef.current.setZoom(15);
+        setTimeout(() => {
+          shouldUpdateZoom.current = false;
+        }, 200);
       }
     }
   }, [analysisData]);
@@ -117,12 +153,15 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
             lng: position.coords.longitude,
           };
           setCurrentLocation(location);
-          setMapCenter(location);
-          setMapZoom(15);
-          
           if (mapRef.current) {
+            shouldUpdateZoom.current = true;
+            setMapCenter(location);
+            setMapZoom(15);
             mapRef.current.setCenter(location);
             mapRef.current.setZoom(15);
+            setTimeout(() => {
+              shouldUpdateZoom.current = false;
+            }, 200);
           }
         },
         (error) => {
@@ -181,6 +220,15 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
         onLoad={onLoad}
         onUnmount={onUnmount}
         onClick={handleMapClick}
+        onZoomChanged={() => {
+          // Sync state with actual map zoom - but don't interfere with programmatic zoom
+          if (!shouldUpdateZoom.current && mapRef.current) {
+            const currentZoom = mapRef.current.getZoom();
+            if (currentZoom !== null && currentZoom !== undefined) {
+              setMapZoom(currentZoom);
+            }
+          }
+        }}
         options={{
           disableDefaultUI: true, // Disable all default UI controls
           zoomControl: false, // Custom zoom controls
@@ -325,7 +373,9 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
           onClick={() => {
             if (mapRef.current) {
               const currentZoom = mapRef.current.getZoom() || 10;
-              mapRef.current.setZoom(Math.min(currentZoom + 1, 20));
+              const newZoom = Math.min(currentZoom + 1, 20);
+              mapRef.current.setZoom(newZoom);
+              // State will be updated by onZoomChanged handler
             }
           }}
           className="w-7 h-7 bg-white/90 hover:bg-white rounded-lg shadow-md border border-slate-300/50 flex items-center justify-center transition-all hover:shadow-lg active:scale-95 backdrop-blur-sm"
@@ -340,7 +390,9 @@ const MapView = ({ route, startLocation, destination, onMapClick, pollutionSourc
           onClick={() => {
             if (mapRef.current) {
               const currentZoom = mapRef.current.getZoom() || 10;
-              mapRef.current.setZoom(Math.max(currentZoom - 1, 1));
+              const newZoom = Math.max(currentZoom - 1, 1);
+              mapRef.current.setZoom(newZoom);
+              // State will be updated by onZoomChanged handler
             }
           }}
           className="w-7 h-7 bg-white/90 hover:bg-white rounded-lg shadow-md border border-slate-300/50 flex items-center justify-center transition-all hover:shadow-lg active:scale-95 backdrop-blur-sm"
