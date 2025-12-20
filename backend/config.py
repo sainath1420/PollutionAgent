@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     # Environment
     environment: str = Field(default="development", env="ENVIRONMENT")
     backend_url: str = Field(default="http://localhost:8000", env="BACKEND_URL")
+    frontend_url: str = Field(default="http://localhost:5173", env="FRONTEND_URL")
 
     # CORS Configuration
     cors_origin_list: Optional[List[str]] = Field(default=None, validate_default=True, env="CORS_ORIGIN_LIST")
@@ -88,7 +89,7 @@ class Settings(BaseSettings):
 
     @field_validator("cors_origin_list", mode="before")
     @classmethod
-    def set_cors_origin_list(cls, cors_origin_list):
+    def set_cors_origin_list(cls, cors_origin_list, info):
         """Set CORS origin list with default localhost origins."""
         valid_cors = cors_origin_list or []
 
@@ -101,10 +102,26 @@ class Settings(BaseSettings):
         if not isinstance(valid_cors, list):
             valid_cors = []
 
+        # Add frontend_url if available
+        # Note: field validators run in order, but we can't easily access other fields in 'before' validator if they haven't been validated yet.
+        # However, accessing raw env vars or default is possible.
+        # Ideally, we should use 'after' validator or 'model_validator' to access other fields.
+        # For 'before' validator, we can rely on environment variable directly or defaults if we want to be simple,
+        # but here we can add defaults at the end.
+
+        # Add default localhost if not present
         if "http://localhost:5173" not in valid_cors:  # Vite default port
             valid_cors.append("http://localhost:5173")
 
         return valid_cors
+
+    @field_validator("cors_origin_list", mode="after")
+    @classmethod
+    def append_frontend_url(cls, v, info):
+        """Append frontend_url to cors_origin_list."""
+        if info.data.get("frontend_url") and info.data["frontend_url"] not in v:
+            v.append(info.data["frontend_url"])
+        return v
 
     model_config = SettingsConfigDict(
         env_file=".env",
