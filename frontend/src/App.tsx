@@ -6,7 +6,7 @@ import WelcomeScreen from './components/WelcomeScreen';
 import MapView from './components/MapView';
 import RouteCard from './components/RouteCard';
 import TravelPlanner from './components/TravelPlanner';
-import { TravelResponse, Route } from './lib/api/travel';
+import { Route } from './lib/api/travel';
 import { PollutionSource } from './lib/api/pollution-detection';
 import { AnalysisResponse } from './lib/api/pollution-analysis';
 import pollutionAnalysisApi from './lib/api/pollution-analysis';
@@ -17,11 +17,11 @@ function App() {
   
   // Get active view from route
   const getActiveViewFromPath = (path: string): string => {
-    if (path === '/' || path === '/dashboard') return 'dashboard';
+    if (path === '/' || path === '/dashboard') return '/';
     if (path === '/travel') return 'travel';
     if (path === '/history') return 'history';
     if (path === '/settings') return 'settings';
-    return 'dashboard';
+    return '/';
   };
   
   const activeView = getActiveViewFromPath(location.pathname);
@@ -31,10 +31,13 @@ function App() {
   const [analysisData, setAnalysisData] = useState<{ location: { lat: number; lng: number }; analysis: AnalysisResponse } | null>(null);
   const [mapResetKey, setMapResetKey] = useState(0);
   const [hasClickedMap, setHasClickedMap] = useState(false); // Track if user has clicked on map
+  const [travelData, setTravelData] = useState<any>(null); // Store travel query response
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null); // Selected route ID for highlighting
+  const [pendingLocation, setPendingLocation] = useState<{ lat: number; lng: number } | null>(null); // Pending location to analyze
 
   // Reset map state when navigating to non-map routes or when route changes
   useEffect(() => {
-    const isMapRoute = location.pathname === '/dashboard' || location.pathname === '/travel';
+    const isMapRoute = location.pathname === '/' || location.pathname === '/travel';
     
     if (!isMapRoute) {
       // Clear map-related state when navigating away from map routes
@@ -43,50 +46,89 @@ function App() {
       setCurrentRoute(undefined);
       setShowRouteCard(false);
       setHasClickedMap(false); // Reset map click state
+      setTravelData(null); // Clear travel data
       // Increment reset key to trigger map reset
       setMapResetKey(prev => prev + 1);
-    } else if (location.pathname === '/dashboard') {
+    } else if (location.pathname === '/') {
       // Reset map click state when navigating to dashboard
       setHasClickedMap(false);
+      setTravelData(null); // Clear travel data when going to dashboard
     }
   }, [location.pathname]);
 
-  const handleRouteUpdate = (response: TravelResponse) => {
-    setCurrentRoute(response.recommendedRoute);
-    setShowRouteCard(true);
-  };
 
   const handleMapClick = async (location: { lat: number; lng: number }) => {
     // Mark that user has clicked on map
     setHasClickedMap(true);
     
-    // Call backend API directly to analyze the location
+    // Set pending location first to notify chat interface
+    setPendingLocation(location);
+    
+    // Call backend API directly to analyze the location (only once)
     try {
       const analysisResponse = await pollutionAnalysisApi.analyze(location);
       
-      // Update analysis data for map display
+      // Update analysis data for map display and chat interface
       handleAnalysisDataUpdate(location, analysisResponse);
-      
-      // Also send location to chat interface if it's mounted
-      if ((window as any).handleMapLocationMessage) {
-        (window as any).handleMapLocationMessage(location);
-      }
+      // Clear pending location after analysis completes
+      setPendingLocation(null);
     } catch (error: any) {
       console.error('Error analyzing location:', error);
-      // Still show chat interface even if backend call fails
-      // The chat interface will handle displaying the error message
-      if ((window as any).handleMapLocationMessage) {
-        (window as any).handleMapLocationMessage(location);
-      }
+      // Show error in chat interface by setting analysis data with error message
+      setAnalysisData({
+        location,
+        analysis: {
+          location: {
+            latitude: location.lat,
+            longitude: location.lng,
+            address: undefined,
+            city: undefined,
+            country: undefined,
+          },
+          fused_data: {
+            location: {
+              latitude: location.lat,
+              longitude: location.lng,
+              address: undefined,
+              city: undefined,
+              country: undefined,
+            },
+            pollution: {} as any,
+            weather: {} as any,
+            trend: '→',
+            anomaly_detected: false,
+            baseline_comparison: {},
+            timestamp: new Date().toISOString(),
+          },
+          reasoning: {
+            explanation: `Sorry, I couldn't analyze this location. ${error.message || 'Please try again.'}`,
+            primary_cause: '',
+            secondary_factors: [],
+            confidence_score: 0,
+            sources: [],
+            health_advisory: '',
+          },
+          evidence: {
+            aqi_trend_summary: '',
+            satellite_images: undefined,
+            confidence_score: 0,
+            data_sources: [],
+          },
+          timestamp: new Date().toISOString(),
+        } as AnalysisResponse,
+      });
+      // Clear pending location even on error
+      setPendingLocation(null);
     }
-  };
-
-  const handlePollutionDataUpdate = (sources: PollutionSource[]) => {
-    setPollutionSources(sources);
   };
 
   const handleAnalysisDataUpdate = (location: { lat: number; lng: number }, analysis: AnalysisResponse) => {
     setAnalysisData({ location, analysis });
+  };
+
+  const handleTravelDataUpdate = (travelData: any) => {
+    setTravelData(travelData);
+    // Navigation to /travel route is handled in ChatInterface component
   };
 
   const handleStartNavigation = () => {
@@ -156,8 +198,9 @@ function App() {
                   <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
                     {hasClickedMap ? (
                       <ChatInterface 
-                        onLocationReceived={handleMapClick}
-                        onAnalysisDataUpdate={handleAnalysisDataUpdate}
+                        analysisData={analysisData}
+                        onTravelDataUpdate={handleTravelDataUpdate}
+                        pendingLocation={pendingLocation}
                       />
                     ) : (
                       <WelcomeScreen />
@@ -174,13 +217,18 @@ function App() {
               <div className="flex-1 relative z-0 w-full h-full rounded-3xl overflow-hidden">
                 <MapView
                   route={currentRoute}
-                  startLocation={startLocation}
-                  destination={destination}
+                  routes={travelData?.routes}
+                  startLocation={travelData?.markers?.start ? { lat: travelData.markers.start.coordinates[1], lng: travelData.markers.start.coordinates[0] } : startLocation}
+                  destination={travelData?.markers?.end ? { lat: travelData.markers.end.coordinates[1], lng: travelData.markers.end.coordinates[0] } : destination}
+                  startLabel={travelData?.markers?.start?.label}
+                  endLabel={travelData?.markers?.end?.label}
                   onMapClick={handleMapClick}
                   pollutionSources={pollutionSources}
                   analysisData={analysisData}
                   onAnalysisCardClose={() => setAnalysisData(null)}
                   resetKey={mapResetKey}
+                  selectedRouteId={selectedRouteId}
+                  travelData={travelData}
                 />
               </div>
               <div className="w-96 h-full z-20 pointer-events-none p-2">
@@ -188,6 +236,10 @@ function App() {
                   <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
                     <TravelPlanner 
                       onRouteSelect={handleRouteSelect}
+                      travelData={travelData}
+                      onTravelDataUpdate={handleTravelDataUpdate}
+                      onRouteClick={setSelectedRouteId}
+                      selectedRouteId={selectedRouteId}
                     />
                   </div>
                 </div>

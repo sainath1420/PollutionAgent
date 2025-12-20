@@ -1,11 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, Car, TrendingUp, Leaf, Wind, Trees, AlertTriangle, RefreshCw, X, Sparkles } from 'lucide-react';
-import travelApi, { TravelResponse, Route } from '@/lib/api/travel';
+import { Route } from '@/lib/api/travel';
+import LoadingSpinner from './LoadingSpinner';
+import axiosInstance from '@/lib/api/axios-instance';
+
+// Helper function to get AQI color classes
+const getAQIColorClasses = (level: string) => {
+  if (level === 'healthy') {
+    return { bg: 'bg-green-50', text: 'text-green-700', border: 'border-green-200', label: 'Good' };
+  }
+  if (level === 'moderate') {
+    return { bg: 'bg-yellow-50', text: 'text-yellow-700', border: 'border-yellow-200', label: 'Moderate' };
+  }
+  return { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', label: 'Caution' };
+};
 
 interface TravelPlannerProps {
   onBack?: () => void;
   onRouteSelect?: (route: Route) => void;
+  travelData?: any; // Travel query response data
+  onTravelDataUpdate?: (travelData: any) => void; // Callback to update travel data in parent
+  onRouteClick?: (routeId: string) => void; // Callback when route explanation card is clicked
+  selectedRouteId?: string | null; // Selected route ID for highlighting
 }
 
 interface RouteOption {
@@ -21,7 +38,7 @@ interface RouteOption {
   route: Route;
 }
 
-export default function TravelPlanner({ onBack, onRouteSelect }: TravelPlannerProps) {
+export default function TravelPlanner({ onBack, onRouteSelect, travelData, onTravelDataUpdate, onRouteClick, selectedRouteId }: TravelPlannerProps) {
   const navigate = useNavigate();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -29,6 +46,18 @@ export default function TravelPlanner({ onBack, onRouteSelect }: TravelPlannerPr
   const [routes, setRoutes] = useState<RouteOption[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const [showAlert, setShowAlert] = useState(true);
+
+  // Pre-fill from/to fields when travelData is available
+  useEffect(() => {
+    if (travelData?.markers) {
+      if (travelData.markers.start?.label) {
+        setFrom(travelData.markers.start.label);
+      }
+      if (travelData.markers.end?.label) {
+        setTo(travelData.markers.end.label);
+      }
+    }
+  }, [travelData]);
   
   const handleBack = () => {
     if (onBack) {
@@ -43,109 +72,31 @@ export default function TravelPlanner({ onBack, onRouteSelect }: TravelPlannerPr
 
     setLoading(true);
     try {
-      const response = await travelApi.query({
-        startLocation: from.trim(),
-        destination: to.trim(),
-      });
+      // Format query as "Plan my travel from [FROM LOCATION] to [TO LOCATION]"
+      const query = `Plan my travel from ${from.trim()} to ${to.trim()}`;
+      
+      // Call /travel endpoint with formatted query
+      const response = await axiosInstance.post('/travel', {
+        query: query,
+      }) as any;
 
-      // Transform API response to route options
-      const routeOptions: RouteOption[] = response.routes.map((route, index) => {
-        const routeNames = ['Via Riverside Park', 'Via Downtown', 'Via Highway 5'];
-        const trafficLevels: ('Light' | 'Moderate' | 'Heavy')[] = ['Light', 'Moderate', 'Heavy'];
-        const tagsOptions = [
-          ['Green corridor', 'Less traffic', 'Good wind flow'],
-          ['Direct route', 'Construction zone', 'Main roads'],
-          ['Fastest', 'Industrial area', 'Highway traffic'],
-        ];
-
-        return {
-          id: route.id,
-          name: routeNames[index] || `Route ${index + 1}`,
-          duration: route.duration,
-          distance: route.distance,
-          traffic: trafficLevels[index] || 'Moderate',
-          aqi: route.pollutionLevel === 'low' ? 42 : route.pollutionLevel === 'moderate' ? 78 : 112,
-          pollutionLevel: route.pollutionLevel,
-          tags: tagsOptions[index] || [],
-          description: route.pollutionLevel === 'low' 
-            ? 'This route has the lowest pollution exposure. It avoids the downtown construction zone and benefits from natural airflow through the riverside park.'
-            : route.pollutionLevel === 'moderate'
-            ? 'Moderate pollution exposure with direct routing through urban areas.'
-            : 'Higher pollution exposure due to industrial zones and heavy traffic.',
-          route,
-        };
-      });
-
-      setRoutes(routeOptions);
-      if (routeOptions.length > 0) {
-        setSelectedRoute(routeOptions[0].id);
+      // Check if response has routes (travel query response)
+      if (response.routes && Array.isArray(response.routes)) {
+        // Pass travel data to parent component for map display
+        if (onTravelDataUpdate) {
+          onTravelDataUpdate(response);
+        }
+        
+        // Update local state with routes for display
+        setRoutes([]); // Clear old routes
+        setSelectedRoute(null);
+      } else {
+        console.error('Unexpected response format:', response);
       }
     } catch (error: any) {
       console.error('Error finding route:', error);
-      // Use mock data for demo
-      setRoutes([
-        {
-          id: 'route-1',
-          name: 'Via Riverside Park',
-          duration: 28,
-          distance: 12.4,
-          traffic: 'Light',
-          aqi: 42,
-          pollutionLevel: 'low',
-          tags: ['Green corridor', 'Less traffic', 'Good wind flow'],
-          description: 'This route has the lowest pollution exposure. It avoids the downtown construction zone and benefits from natural airflow through the riverside park.',
-          route: {
-            id: 'route-1',
-            duration: 28,
-            distance: 12.4,
-            pollutionLevel: 'low',
-            pm25Exposure: 12,
-            co2Saved: 1.2,
-            waypoints: [],
-          },
-        },
-        {
-          id: 'route-2',
-          name: 'Via Downtown',
-          duration: 24,
-          distance: 10.2,
-          traffic: 'Moderate',
-          aqi: 78,
-          pollutionLevel: 'moderate',
-          tags: ['Direct route', 'Construction zone', 'Main roads'],
-          description: 'Moderate pollution exposure with direct routing through urban areas.',
-          route: {
-            id: 'route-2',
-            duration: 24,
-            distance: 10.2,
-            pollutionLevel: 'moderate',
-            pm25Exposure: 28,
-            co2Saved: 0.8,
-            waypoints: [],
-          },
-        },
-        {
-          id: 'route-3',
-          name: 'Via Highway 5',
-          duration: 22,
-          distance: 14.8,
-          traffic: 'Heavy',
-          aqi: 112,
-          pollutionLevel: 'high',
-          tags: ['Fastest', 'Industrial area', 'Highway traffic'],
-          description: 'Higher pollution exposure due to industrial zones and heavy traffic.',
-          route: {
-            id: 'route-3',
-            duration: 22,
-            distance: 14.8,
-            pollutionLevel: 'high',
-            pm25Exposure: 45,
-            co2Saved: 0.5,
-            waypoints: [],
-          },
-        },
-      ]);
-      setSelectedRoute('route-1');
+      // Show error message to user
+      alert(`Failed to find routes: ${error.message || 'Please try again.'}`);
     } finally {
       setLoading(false);
     }
@@ -216,6 +167,126 @@ export default function TravelPlanner({ onBack, onRouteSelect }: TravelPlannerPr
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* Route Explanations from Travel Data */}
+        {travelData && travelData.explanations && Object.keys(travelData.explanations).length > 0 && (
+          <div className="space-y-3 mb-4">
+            <h3 className="text-sm font-semibold text-slate-800 mb-2">Route Options</h3>
+            {travelData.routes.map((route: any) => {
+              const explanation = travelData.explanations[route.id];
+              const aqiData = travelData.aqi?.routes?.find((r: any) => r.routeId === route.id);
+              if (!explanation) return null;
+
+              const isSelected = selectedRouteId === route.id;
+              const aqConfig = getAQIColorClasses(route.airQuality || aqiData?.level || 'caution');
+
+              return (
+                <div 
+                  key={route.id} 
+                  className={`bg-white rounded-2xl p-4 border-2 cursor-pointer transition-all duration-300 ${
+                    isSelected
+                      ? 'border-primary bg-primary/5 shadow-lg shadow-primary/10'
+                      : 'border-slate-200 bg-slate-50 hover:border-primary/30 hover:shadow-md'
+                  }`}
+                  onClick={() => {
+                    if (onRouteClick) {
+                      onRouteClick(route.id);
+                    }
+                  }}
+                >
+                  {/* Header */}
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <span className="text-xs font-bold text-slate-800 bg-white px-2 py-1 rounded border border-slate-200 flex-shrink-0">
+                        {route.label}
+                      </span>
+                      <span className="text-sm font-semibold text-slate-800 truncate">{route.name}</span>
+                      {route.isRecommended && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-primary/10 text-primary text-[10px] font-medium rounded-full flex-shrink-0">
+                          <Sparkles className="w-3 h-3" />
+                          Healthier
+                        </span>
+                      )}
+                    </div>
+                    {/* Air Quality Indicator */}
+                    <div className={`px-2 py-1 rounded-full text-[10px] font-medium flex-shrink-0 ${aqConfig.bg} ${aqConfig.text}`}>
+                      {aqConfig.label}
+                    </div>
+                  </div>
+
+                  {/* Stats */}
+                  <div className="flex items-center gap-4 mb-3 flex-wrap">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <Clock className="w-3.5 h-3.5 text-slate-500" />
+                      <span className="font-medium text-slate-800">{route.duration}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <Car className="w-3.5 h-3.5 text-slate-500" />
+                      <span className="text-slate-600">{route.distance}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <TrendingUp className="w-3.5 h-3.5 text-slate-500" />
+                      <span className="text-slate-600">{route.trafficLevel}</span>
+                    </div>
+                    {aqiData && (
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="text-slate-600">AQI:</span>
+                        <span className="font-medium text-slate-800">{aqiData.aqi}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Highlights */}
+                  {route.highlights && route.highlights.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {route.highlights.map((highlight: string, i: number) => (
+                        <span
+                          key={i}
+                          className="px-2 py-1 bg-slate-100 text-slate-700 text-[10px] rounded-md"
+                        >
+                          {highlight}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Summary */}
+                  <p className="text-xs text-slate-700 mb-2">{explanation.summary}</p>
+
+                  {/* Factors */}
+                  <div className="space-y-1.5">
+                    {explanation.factors.map((factor: any, idx: number) => (
+                      <div key={idx} className="flex items-start gap-2 text-[10px]">
+                        <span className={`w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0 ${
+                          factor.impact === 'negative' ? 'bg-red-400' :
+                          factor.impact === 'positive' ? 'bg-green-400' :
+                          'bg-yellow-400'
+                        }`}></span>
+                        <div className="min-w-0">
+                          <span className="font-medium text-slate-700">{factor.label}:</span>
+                          <span className="text-slate-600 ml-1">{factor.description}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Expanded explanation when selected */}
+                  {isSelected && (
+                    <div className="mt-3 pt-3 border-t border-slate-200">
+                      <p className="text-xs text-slate-600">
+                        <span className={`font-medium ${aqConfig.text}`}>
+                          {aqConfig.label} Air Quality
+                        </span>
+                        {" "}— {route.isRecommended 
+                          ? "This route minimizes your exposure to traffic emissions and construction zones." 
+                          : "This route passes through some congested areas that may affect air quality."}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
         {/* Alert Card */}
         {showAlert && routes.length > 0 && (
           <div className="bg-orange-50 border border-orange-200 rounded-2xl p-3">
@@ -248,7 +319,13 @@ export default function TravelPlanner({ onBack, onRouteSelect }: TravelPlannerPr
           </div>
         )}
 
-        {routes.length === 0 && !loading && (
+        {loading && (
+          <div className="flex flex-col items-center justify-center py-16">
+            <LoadingSpinner size="lg" text="Finding the best routes for you..." />
+          </div>
+        )}
+
+        {routes.length === 0 && !loading && !travelData && (
           <div className="text-center py-12 text-slate-500 text-sm">
             Enter your starting point and destination to find the best routes
           </div>
@@ -258,7 +335,6 @@ export default function TravelPlanner({ onBack, onRouteSelect }: TravelPlannerPr
         {routes.length > 0 && (
           <div className="space-y-3">
             {routes.map((routeOption) => {
-              const aqiColor = getAQIColor(routeOption.aqi);
               const pollutionColor = getPollutionColor(routeOption.pollutionLevel);
               const isSelected = selectedRoute === routeOption.id;
 

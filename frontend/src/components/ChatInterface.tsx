@@ -1,9 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
-import { Sparkles } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Sparkles, Send, MapPin } from 'lucide-react';
 import { PollutionDetectionResponse } from '@/lib/api/pollution-detection';
-import pollutionAnalysisApi, { AnalysisResponse } from '@/lib/api/pollution-analysis';
+import { AnalysisResponse } from '@/lib/api/pollution-analysis';
 import PollutionDetectionPanel from './PollutionDetectionPanel';
 import MarkdownRenderer from './MarkdownRenderer';
+import axiosInstance from '@/lib/api/axios-instance';
 
 interface Message {
   id: string;
@@ -17,11 +19,13 @@ interface Message {
 }
 
 interface ChatInterfaceProps {
-  onLocationReceived?: (location: { lat: number; lng: number }) => void;
-  onAnalysisDataUpdate?: (location: { lat: number; lng: number }, analysis: AnalysisResponse) => void;
+  analysisData?: { location: { lat: number; lng: number }; analysis: AnalysisResponse } | null;
+  onTravelDataUpdate?: (travelData: any) => void;
+  pendingLocation?: { lat: number; lng: number } | null; // Location being analyzed
 }
 
-const ChatInterface = ({ onLocationReceived, onAnalysisDataUpdate }: ChatInterfaceProps) => {
+const ChatInterface = ({ analysisData, onTravelDataUpdate, pendingLocation }: ChatInterfaceProps) => {
+  const navigate = useNavigate();
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
@@ -31,7 +35,18 @@ const ChatInterface = ({ onLocationReceived, onAnalysisDataUpdate }: ChatInterfa
     },
   ]);
   const [isLoading, setIsLoading] = useState(false);
+  const [inputEnabled, setInputEnabled] = useState(false);
+  const [input, setInput] = useState('');
+  const [userGpsLocation, setUserGpsLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [showSuggestedQuestion, setShowSuggestedQuestion] = useState(false);
+  const [isAnalyzingLocation, setIsAnalyzingLocation] = useState(false);
+  const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
+  const [chatLoadingMessageIndex, setChatLoadingMessageIndex] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lastProcessedLocationRef = useRef<{ lat: number; lng: number } | null>(null);
+  const loadingIntervalRef = useRef<number | null>(null);
+  const chatLoadingIntervalRef = useRef<number | null>(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -41,201 +56,351 @@ const ChatInterface = ({ onLocationReceived, onAnalysisDataUpdate }: ChatInterfa
     scrollToBottom();
   }, [messages]);
 
-  // Listen for location updates from map
+  // Get user's GPS location on component mount
   useEffect(() => {
-    if (onLocationReceived) {
-      // This will be called from App.tsx when map is clicked
-      const handleLocationMessage = async (location: { lat: number; lng: number }) => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setUserGpsLocation({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+          });
+        },
+        (error) => {
+          console.error('Error getting user location:', error);
+          // Don't show alert, just log the error
+        }
+      );
+    }
+  }, []);
+
+  // Handle pending location - show coordinates and cycling loading message
+  useEffect(() => {
+    if (pendingLocation) {
+      // Check if this is a new location
+      const locationKey = `${pendingLocation.lat.toFixed(6)},${pendingLocation.lng.toFixed(6)}`;
+      const lastLocationKey = lastProcessedLocationRef.current 
+        ? `${lastProcessedLocationRef.current.lat.toFixed(6)},${lastProcessedLocationRef.current.lng.toFixed(6)}`
+        : null;
+      
+      if (locationKey !== lastLocationKey) {
+        // New location - add coordinates message and start loading
+        setIsAnalyzingLocation(true);
+        setLoadingMessageIndex(0);
+        
+        // Add location coordinates message
         const locationMessage: Message = {
           id: Date.now().toString(),
           role: 'user',
-          content: `📍 Location pinned: ${location.lat.toFixed(6)}, ${location.lng.toFixed(6)}`,
+          content: `📍 Location: ${pendingLocation.lat.toFixed(6)}, ${pendingLocation.lng.toFixed(6)}`,
           timestamp: new Date(),
         };
         setMessages((prev) => [...prev, locationMessage]);
         
-        // Call backend /api/analyze endpoint
-        try {
-          setIsLoading(true);
-          
-          // Call backend analyze API
-          const analysisResponse = await pollutionAnalysisApi.analyze(location);
-          
-          // Extract data from fused_data (backend structure)
-          const pollution = analysisResponse.fused_data.pollution;
-          const weather = analysisResponse.fused_data.weather;
-          
-          // Format response for display
-          const locationName = analysisResponse.location.address || 
-            `${analysisResponse.location.latitude.toFixed(4)}, ${analysisResponse.location.longitude.toFixed(4)}`;
-          
-          // Build comprehensive response message with proper markdown formatting
-          let responseContent = `## 📊 Air Quality Analysis for ${locationName}\n\n`;
-          
-          // Air Quality Index
-          if (pollution.aqi) {
-            const aqiLevel = pollution.aqi_level || 'Unknown';
-            responseContent += `### Air Quality Index\n`;
-            responseContent += `**AQI:** ${pollution.aqi} (${aqiLevel})\n\n`;
-          }
-          
-          // Pollution Metrics
-          if (pollution.pm25 || pollution.pm10 || pollution.no2 || pollution.o3 || pollution.co || pollution.so2) {
-            responseContent += `### Pollution Metrics\n`;
-            if (pollution.pm25) {
-              responseContent += `- **PM2.5:** ${pollution.pm25.toFixed(2)} µg/m³\n`;
-            }
-            if (pollution.pm10) {
-              responseContent += `- **PM10:** ${pollution.pm10.toFixed(2)} µg/m³\n`;
-            }
-            if (pollution.no2) {
-              responseContent += `- **NO₂:** ${pollution.no2.toFixed(2)} µg/m³\n`;
-            }
-            if (pollution.o3) {
-              responseContent += `- **O₃:** ${pollution.o3.toFixed(2)} µg/m³\n`;
-            }
-            if (pollution.co) {
-              responseContent += `- **CO:** ${pollution.co.toFixed(2)} µg/m³\n`;
-            }
-            if (pollution.so2) {
-              responseContent += `- **SO₂:** ${pollution.so2.toFixed(2)} µg/m³\n`;
-            }
-            responseContent += `\n`;
-          }
-          
-          // Weather Conditions
-          if (weather.temperature !== undefined || weather.humidity !== undefined || weather.wind_speed !== undefined) {
-            responseContent += `### Weather Conditions\n`;
-            if (weather.temperature !== undefined) {
-              responseContent += `- **Temperature:** ${weather.temperature.toFixed(1)}°C\n`;
-            }
-            if (weather.humidity !== undefined) {
-              responseContent += `- **Humidity:** ${weather.humidity}%\n`;
-            }
-            if (weather.wind_speed !== undefined) {
-              responseContent += `- **Wind Speed:** ${weather.wind_speed.toFixed(2)} m/s`;
-              if (weather.wind_direction !== undefined) {
-                responseContent += ` (${weather.wind_direction}°)`;
-              }
-              responseContent += `\n`;
-            }
-            if (weather.pressure !== undefined) {
-              responseContent += `- **Pressure:** ${weather.pressure.toFixed(1)} hPa\n`;
-            }
-            if (weather.visibility !== undefined) {
-              responseContent += `- **Visibility:** ${(weather.visibility / 1000).toFixed(1)} km\n`;
-            }
-            if (weather.description) {
-              responseContent += `- **Condition:** ${weather.description}\n`;
-            }
-            responseContent += `\n`;
-          }
-          
-          // Trend and Anomaly
-          if (analysisResponse.fused_data.trend || analysisResponse.fused_data.anomaly_detected) {
-            responseContent += `### Status\n`;
-            if (analysisResponse.fused_data.trend) {
-              const trendEmoji = analysisResponse.fused_data.trend === '↑' ? '📈' : 
-                                analysisResponse.fused_data.trend === '↓' ? '📉' : '➡️';
-              responseContent += `- **Trend:** ${trendEmoji} ${analysisResponse.fused_data.trend === '↑' ? 'Spike detected' : 
-                                analysisResponse.fused_data.trend === '↓' ? 'Decreasing' : 'Stable'}\n`;
-            }
-            if (analysisResponse.fused_data.anomaly_detected) {
-              responseContent += `- **Anomaly:** ⚠️ Detected\n`;
-            }
-            responseContent += `\n`;
-          }
-          
-          // Baseline Comparison
-          if (analysisResponse.fused_data.baseline_comparison) {
-            const baseline = analysisResponse.fused_data.baseline_comparison;
-            responseContent += `### Baseline Comparison\n`;
-            if (baseline.pm25) {
-              const change = baseline.pm25.percentage_change > 0 ? '+' : '';
-              responseContent += `- **PM2.5:** ${change}${baseline.pm25.percentage_change.toFixed(1)}% from baseline\n`;
-            }
-            if (baseline.pm10) {
-              const change = baseline.pm10.percentage_change > 0 ? '+' : '';
-              responseContent += `- **PM10:** ${change}${baseline.pm10.percentage_change.toFixed(1)}% from baseline\n`;
-            }
-            if (baseline.no2) {
-              const change = baseline.no2.percentage_change > 0 ? '+' : '';
-              responseContent += `- **NO₂:** ${change}${baseline.no2.percentage_change.toFixed(1)}% from baseline\n`;
-            }
-            responseContent += `\n`;
-          }
-          
-          // Analysis
-          if (analysisResponse.reasoning) {
-            responseContent += `## Analysis\n\n`;
-            responseContent += `${analysisResponse.reasoning.explanation}\n\n`;
-            
-            if (analysisResponse.reasoning.primary_cause) {
-              responseContent += `### Primary Cause\n`;
-              responseContent += `${analysisResponse.reasoning.primary_cause}\n\n`;
-            }
-            
-            if (analysisResponse.reasoning.secondary_factors && analysisResponse.reasoning.secondary_factors.length > 0) {
-              responseContent += `### Contributing Factors\n`;
-              analysisResponse.reasoning.secondary_factors.forEach(factor => {
-                responseContent += `- ${factor}\n`;
-              });
-              responseContent += `\n`;
-            }
-            
-            if (analysisResponse.reasoning.sources && analysisResponse.reasoning.sources.length > 0) {
-              responseContent += `### Identified Sources\n`;
-              analysisResponse.reasoning.sources.forEach(source => {
-                responseContent += `- ${source}\n`;
-              });
-              responseContent += `\n`;
-            }
-            
-            if (analysisResponse.reasoning.health_advisory) {
-              responseContent += `### ⚠️ Health Advisory\n`;
-              responseContent += `${analysisResponse.reasoning.health_advisory}\n\n`;
-            }
-          }
-          
-          // Evidence Summary
-          if (analysisResponse.evidence?.aqi_trend_summary) {
-            responseContent += `## Evidence Summary\n\n`;
-            responseContent += `${analysisResponse.evidence.aqi_trend_summary}\n`;
-          }
-          
-          const analysisMessage: Message = {
-            id: (Date.now() + 1).toString(),
-            role: 'assistant',
-            content: responseContent,
-            timestamp: new Date(),
-            locationName,
-          };
-          
-          setMessages((prev) => [...prev, analysisMessage]);
-          
-          // Pass analysis data to parent for map display
-          if (onAnalysisDataUpdate) {
-            onAnalysisDataUpdate(location, analysisResponse);
-          }
-          
-        } catch (error: any) {
-          console.error('Error analyzing location:', error);
-          const errorMessage: Message = {
-            id: (Date.now() + 1).toString(),
-            role: 'assistant',
-            content: `Sorry, I couldn't analyze this location. ${error.message || 'Please try again.'}`,
-            timestamp: new Date(),
-          };
-          setMessages((prev) => [...prev, errorMessage]);
-        } finally {
-          setIsLoading(false);
+        // Start cycling loading messages
+        loadingIntervalRef.current = window.setInterval(() => {
+          setLoadingMessageIndex((prev) => (prev + 1) % 2); // Cycle between 0 and 1
+        }, 1500); // Change message every 1.5 seconds
+      }
+    } else {
+      // No pending location - stop loading
+      setIsAnalyzingLocation(false);
+      if (loadingIntervalRef.current) {
+        window.clearInterval(loadingIntervalRef.current);
+        loadingIntervalRef.current = null;
+      }
+    }
+    
+    return () => {
+      if (loadingIntervalRef.current) {
+        window.clearInterval(loadingIntervalRef.current);
+      }
+    };
+  }, [pendingLocation]);
+
+  // Listen for analysis data updates from App.tsx
+  useEffect(() => {
+    if (analysisData) {
+      const location = analysisData.location;
+      const analysisResponse = analysisData.analysis;
+      
+      // Check if this is the same location we already processed (avoid duplicates)
+      const locationKey = `${location.lat.toFixed(6)},${location.lng.toFixed(6)}`;
+      const lastLocationKey = lastProcessedLocationRef.current 
+        ? `${lastProcessedLocationRef.current.lat.toFixed(6)},${lastProcessedLocationRef.current.lng.toFixed(6)}`
+        : null;
+      
+      if (locationKey === lastLocationKey) {
+        // Same location, skip processing to avoid duplicates
+        return;
+      }
+      
+      // Mark this location as processed
+      lastProcessedLocationRef.current = location;
+      
+      // Stop loading animation
+      setIsAnalyzingLocation(false);
+      if (loadingIntervalRef.current) {
+        clearInterval(loadingIntervalRef.current);
+        loadingIntervalRef.current = null;
+      }
+      
+      // Reset state for new location
+      setInputEnabled(false);
+      setShowSuggestedQuestion(false);
+      
+      // Format response for display - only show analysis, metrics are on map
+      const locationName = analysisResponse.location.address || 
+        `${analysisResponse.location.latitude.toFixed(4)}, ${analysisResponse.location.longitude.toFixed(4)}`;
+      
+      // Build response message - only analysis section (metrics shown on map)
+      let responseContent = `## 📊 Air Quality Analysis for ${locationName}\n\n`;
+      
+      // Analysis
+      if (analysisResponse.reasoning) {
+        responseContent += `## Analysis\n\n`;
+        responseContent += `${analysisResponse.reasoning.explanation}\n\n`;
+        
+        if (analysisResponse.reasoning.primary_cause) {
+          responseContent += `### Primary Cause\n`;
+          responseContent += `${analysisResponse.reasoning.primary_cause}\n\n`;
         }
+        
+        if (analysisResponse.reasoning.secondary_factors && analysisResponse.reasoning.secondary_factors.length > 0) {
+          responseContent += `### Contributing Factors\n`;
+          analysisResponse.reasoning.secondary_factors.forEach(factor => {
+            responseContent += `- ${factor}\n`;
+          });
+          responseContent += `\n`;
+        }
+        
+        if (analysisResponse.reasoning.sources && analysisResponse.reasoning.sources.length > 0) {
+          responseContent += `### Identified Sources\n`;
+          analysisResponse.reasoning.sources.forEach(source => {
+            responseContent += `- ${source}\n`;
+          });
+          responseContent += `\n`;
+        }
+        
+        if (analysisResponse.reasoning.health_advisory) {
+          responseContent += `### ⚠️ Health Advisory\n`;
+          responseContent += `${analysisResponse.reasoning.health_advisory}\n\n`;
+        }
+      }
+      
+      // Evidence Summary
+      if (analysisResponse.evidence?.aqi_trend_summary) {
+        responseContent += `## Evidence Summary\n\n`;
+        responseContent += `${analysisResponse.evidence.aqi_trend_summary}\n`;
+      }
+      
+      const analysisMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: responseContent,
+        timestamp: new Date(),
+        locationName,
       };
       
-      // Store handler for App.tsx to call
-      (window as any).handleMapLocationMessage = handleLocationMessage;
+      setMessages((prev) => [...prev, analysisMessage]);
+      
+      // Enable input field and show suggested question after successful response
+      setInputEnabled(true);
+      setShowSuggestedQuestion(true);
+      
+      // Focus input field after a short delay
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 100);
     }
-  }, [onLocationReceived]);
+  }, [analysisData]);
+
+  // Handle sending chat messages
+  const handleSend = async () => {
+    if (!input.trim() || isLoading || !inputEnabled) return;
+    
+    let messageText = input.trim();
+    
+    // If the message is "Plan my travel for this location" and we have user GPS location and analysis data,
+    // format it with coordinates
+    if (messageText.toLowerCase().includes('plan my travel') && userGpsLocation && analysisData) {
+      const fromLat = userGpsLocation.lat;
+      const fromLng = userGpsLocation.lng;
+      const toLat = analysisData.location.lat;
+      const toLng = analysisData.location.lng;
+      const locationName = analysisData.analysis.location.address || 
+        `${toLat.toFixed(6)}, ${toLng.toFixed(6)}`;
+      messageText = `Plan my travel from (${fromLat}, ${fromLng}) to ${locationName}`;
+    } else if (messageText.toLowerCase().includes('plan my travel') && analysisData) {
+      // Fallback: if no GPS location, use clicked location
+      const toLat = analysisData.location.lat;
+      const toLng = analysisData.location.lng;
+      const locationName = analysisData.analysis.location.address || 
+        `${toLat.toFixed(6)}, ${toLng.toFixed(6)}`;
+      messageText = `Plan my travel to ${locationName}`;
+    }
+    
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      role: 'user',
+      content: messageText,
+      timestamp: new Date(),
+    };
+    
+    setMessages((prev) => [...prev, userMessage]);
+    setInput('');
+    setShowSuggestedQuestion(false);
+    setIsLoading(true);
+    setChatLoadingMessageIndex(0);
+    
+    // Start cycling chat loading messages
+    chatLoadingIntervalRef.current = window.setInterval(() => {
+      setChatLoadingMessageIndex((prev) => (prev + 1) % 3); // Cycle between 0, 1, 2
+    }, 1500); // Change message every 1.5 seconds
+    
+    try {
+      // Call travel API - send only query, no separate user_lat/user_lon fields
+      const response = await axiosInstance.post('/travel', {
+        query: messageText,
+      }) as any;
+      
+      const assistantMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: response.content || response.message || 'I apologize, but I couldn\'t process that request.',
+        timestamp: new Date(),
+      };
+      
+      setMessages((prev) => [...prev, assistantMessage]);
+    } catch (error: any) {
+      console.error('Error sending chat message:', error);
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: `Sorry, I couldn't process that request. ${error.message || 'Please try again.'}`,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
+      setIsLoading(false);
+      if (chatLoadingIntervalRef.current) {
+        window.clearInterval(chatLoadingIntervalRef.current);
+        chatLoadingIntervalRef.current = null;
+      }
+      inputRef.current?.focus();
+    }
+  };
+
+  // Handle suggested question click
+  const handleSuggestedQuestion = async () => {
+    // Build query with coordinates: "Plan my travel from (userGpsLocation) to (clicked/pinned location)"
+    let question = 'Plan my travel for this location';
+    
+    // Always use coordinates format: "Plan my travel from (lat, lng) to [location]"
+    if (userGpsLocation && analysisData) {
+      // We have both current location and pinned location
+      const fromLat = userGpsLocation.lat;
+      const fromLng = userGpsLocation.lng;
+      const toLat = analysisData.location.lat;
+      const toLng = analysisData.location.lng;
+      // Use address if available, otherwise use coordinates
+      const locationName = analysisData.analysis.location.address || 
+        `(${toLat.toFixed(6)}, ${toLng.toFixed(6)})`;
+      // Format: "Plan my travel from (lat, lng) to [location name or coordinates]"
+      question = `Plan my travel from (${fromLat}, ${fromLng}) to ${locationName}`;
+    } else if (analysisData) {
+      // Fallback: if no GPS location, still use coordinates for the pinned location
+      const toLat = analysisData.location.lat;
+      const toLng = analysisData.location.lng;
+      const locationName = analysisData.analysis.location.address || 
+        `(${toLat.toFixed(6)}, ${toLng.toFixed(6)})`;
+      question = `Plan my travel to ${locationName}`;
+    }
+    
+    setInput(question);
+    setShowSuggestedQuestion(false);
+    
+    // Create user message
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      role: 'user',
+      content: question,
+      timestamp: new Date(),
+    };
+    
+    setMessages((prev) => [...prev, userMessage]);
+    setInput('');
+    setIsLoading(true);
+    setChatLoadingMessageIndex(0);
+    
+    // Start cycling chat loading messages
+    chatLoadingIntervalRef.current = window.setInterval(() => {
+      setChatLoadingMessageIndex((prev) => (prev + 1) % 3); // Cycle between 0, 1, 2
+    }, 1500); // Change message every 1.5 seconds
+    
+    try {
+      // Call travel API - send only query, no separate user_lat/user_lon fields
+      const response = await axiosInstance.post('/travel', {
+        query: question,
+      }) as any;
+      
+      // Check if response is a travel query response (has routes array)
+      if (response.routes && Array.isArray(response.routes)) {
+        // This is a travel query response with routes
+        // Pass it to parent for map display
+        if (onTravelDataUpdate) {
+          onTravelDataUpdate(response);
+        }
+        
+        // Navigate to travel route to show routes on map
+        navigate('/travel');
+        
+        // Format response for chat display
+        const routeSummary = response.routes.map((r: any) => 
+          `**${r.label} - ${r.name}**: ${r.duration} (${r.distance}), Air Quality: ${r.airQuality}`
+        ).join('\n');
+        
+        const assistantMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: `## Route Options Found\n\n${routeSummary}\n\nRoutes have been displayed on the map. Check the travel panel for detailed explanations.`,
+          timestamp: new Date(),
+        };
+        
+        setMessages((prev) => [...prev, assistantMessage]);
+      } else {
+        // Regular chat response
+        const assistantMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: response.content || response.message || 'I apologize, but I couldn\'t process that request.',
+          timestamp: new Date(),
+        };
+        
+        setMessages((prev) => [...prev, assistantMessage]);
+      }
+    } catch (error: any) {
+      console.error('Error sending chat message:', error);
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: `Sorry, I couldn't process that request. ${error.message || 'Please try again.'}`,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
+      setIsLoading(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  // Handle Enter key press
+  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
 
 
 
@@ -278,16 +443,51 @@ const ChatInterface = ({ onLocationReceived, onAnalysisDataUpdate }: ChatInterfa
             )}
           </div>
         ))}
-        {isLoading && (
+        
+        {/* Cycling loading message for location analysis */}
+        {isAnalyzingLocation && (
           <div className="flex items-end gap-2 justify-start">
             <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-primary/30 to-primary/20 border border-primary/40 flex items-center justify-center shadow-lg shadow-primary/20 flex-shrink-0">
-              <Sparkles className="w-3.5 h-3.5 text-primary" />
+              <Sparkles className="w-3.5 h-3.5 text-primary animate-pulse" />
             </div>
-            <div className="bg-gradient-to-br from-slate-50 to-white backdrop-blur-md border border-slate-200/50 text-slate-800 px-3 py-2 rounded-2xl rounded-bl-none shadow-lg">
-              <div className="flex gap-1.5">
-                <div className="w-2 h-2 bg-primary rounded-full animate-bounce shadow-lg shadow-primary/50" style={{ animationDelay: '0ms' }}></div>
-                <div className="w-2 h-2 bg-primary rounded-full animate-bounce shadow-lg shadow-primary/50" style={{ animationDelay: '150ms' }}></div>
-                <div className="w-2 h-2 bg-primary rounded-full animate-bounce shadow-lg shadow-primary/50" style={{ animationDelay: '300ms' }}></div>
+            <div className="bg-gradient-to-br from-slate-50 to-white backdrop-blur-md border border-slate-200/50 text-slate-800 px-4 py-3 rounded-2xl rounded-bl-none shadow-lg">
+              <div className="flex items-center gap-2">
+                <span className="text-sm">
+                  {loadingMessageIndex === 0 ? 'Fetching routes' : 'Analysing weather'}
+                </span>
+                <div className="flex items-center gap-1">
+                  <span className="w-1 h-1 bg-slate-600 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+                  <span className="w-1 h-1 bg-slate-600 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+                  <span className="w-1 h-1 bg-slate-600 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {/* Regular loading for chat messages with cycling messages and 3-dot animation */}
+        {isLoading && !isAnalyzingLocation && (
+          <div className="flex items-end gap-2 justify-start">
+            <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-primary/30 to-primary/20 border border-primary/40 flex items-center justify-center shadow-lg shadow-primary/20 flex-shrink-0">
+              <Sparkles className="w-3.5 h-3.5 text-primary animate-pulse" />
+            </div>
+            <div className="bg-gradient-to-br from-slate-50 to-white backdrop-blur-md border border-slate-200/50 text-slate-800 px-4 py-3 rounded-2xl rounded-bl-none shadow-lg">
+              <div className="flex items-center gap-2">
+                <span className="text-sm">
+                  {(() => {
+                    const messages = [
+                      'Loading routes',
+                      'Analysing healthy route',
+                      'Checking air quality',
+                    ];
+                    return messages[chatLoadingMessageIndex] || messages[0];
+                  })()}
+                </span>
+                <div className="flex items-center gap-1">
+                  <span className="w-1 h-1 bg-slate-600 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+                  <span className="w-1 h-1 bg-slate-600 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+                  <span className="w-1 h-1 bg-slate-600 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                </div>
               </div>
             </div>
           </div>
@@ -295,6 +495,41 @@ const ChatInterface = ({ onLocationReceived, onAnalysisDataUpdate }: ChatInterfa
         <div ref={messagesEndRef} />
       </div>
 
+      {/* Suggested Question */}
+      {showSuggestedQuestion && (
+        <div className="px-3 pb-2">
+          <button
+            onClick={handleSuggestedQuestion}
+            className="w-full px-3 py-2 text-xs text-left bg-gradient-to-r from-primary/10 to-primary/5 hover:from-primary/20 hover:to-primary/10 border border-primary/20 rounded-xl transition-all flex items-center gap-2 text-primary"
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Plan my travel for this location</span>
+          </button>
+        </div>
+      )}
+
+      {/* Input Field */}
+      <div className="p-3 border-t border-slate-200/50">
+        <div className="flex items-center gap-2">
+          <input
+            ref={inputRef}
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyPress={handleKeyPress}
+            placeholder={inputEnabled ? "Ask me anything about this location..." : "Click on the map to analyze a location"}
+            disabled={!inputEnabled || isLoading}
+            className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          />
+          <button
+            onClick={handleSend}
+            disabled={!input.trim() || isLoading || !inputEnabled}
+            className="p-2 bg-gradient-to-r from-primary via-primary to-[#0fd693] hover:from-[#0fd693] hover:via-primary hover:to-primary text-black rounded-xl transition-all shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+          >
+            <Send className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
