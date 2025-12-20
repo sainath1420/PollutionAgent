@@ -163,3 +163,10 @@ class RouteAnalysisResponse(BaseModel):
     evidence: Evidence
     timestamp: datetime = Field(default_factory=datetime.now)
 
+
+class TravelRequest(BaseModel):
+    """Travel planning request."""
+    query: str = Field(description="Natural language travel query")
+    user_lat: Optional[float] = Field(None, description="Optional user latitude")
+    user_lon: Optional[float] = Field(None, description="Optional user longitude")
+

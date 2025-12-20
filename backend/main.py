@@ -8,7 +8,7 @@ import asyncio
 
 from models import (
     Location, AnalysisResponse, ChatRequest, ChatMessage,
-    RouteRequest, RouteAnalysisResponse
+    RouteRequest, RouteAnalysisResponse, TravelRequest
 )
 from agents import (
     DataAgent,
@@ -21,9 +21,20 @@ from agents import (
 )
 from config import settings
 from agents.pollution_agent import create_pollution_agent
+from agno_agent import create_basic_pollution_agent
+from agents.travel_agent import create_travel_agent, TravelAgentTools
 
 # Create main pollution agent for chat
 pollution_agent = create_pollution_agent()
+# Create basic pollution agent for API
+basic_pollution_agent = create_basic_pollution_agent()
+# Create travel agent
+try:
+    travel_agent, travel_tools = create_travel_agent()
+except Exception as e:
+    print(f"Warning: Travel agent not initialized: {str(e)}")
+    travel_agent = None
+    travel_tools = None
 
 # Main FastAPI app
 app = FastAPI(
@@ -171,9 +182,11 @@ async def get_pollution_data(lat: float, lon: float):
     Get raw pollution data for a location.
     """
     try:
-        location = Location(latitude=lat, longitude=lon)
-        pollution = await data_agent.fetch_pollution_data(location)
-        return pollution
+        # Run agent asynchronously to get structured data
+        response = await basic_pollution_agent.arun(
+            f"Get pollution data for lat={lat}, lon={lon}"
+        )
+        return response.content
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch pollution data: {str(e)}")
 
@@ -189,6 +202,91 @@ async def get_weather_data(lat: float, lon: float):
         return weather
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch weather data: {str(e)}")
+
+
+@app.post("/api/travel")
+async def travel_plan(request: TravelRequest):
+    """
+    Travel planning endpoint that accepts natural language queries.
+    
+    Example queries:
+    - "I want to go to Mallareddy College from my location"
+    - "Find routes from HSR Layout to Koramangala"
+    - "Show me routes to Bangalore Airport"
+    
+    Args:
+        request: TravelRequest with query and optional user coordinates
+    
+    Returns:
+        Comprehensive route analysis with AQI data for 3 routes in JSON format
+    """
+    try:
+        if not travel_agent:
+            raise HTTPException(
+                status_code=503,
+                detail="Travel agent not available. Please ensure Google Maps API key is configured."
+            )
+        
+        # Build the query with user location context if provided
+        user_context = ""
+        if request.user_lat and request.user_lon:
+            user_context = f"\n\nUser's current location coordinates: latitude={request.user_lat}, longitude={request.user_lon}"
+        
+        # Create the full prompt for the agent
+        full_query = f"""Process this travel query and return a complete route analysis with AQI data:
+
+Query: "{request.query}"{user_context}
+
+Follow all the instructions in your system prompt. Use the available tools to:
+1. Parse the query to extract origin and destination
+2. Geocode locations if needed
+3. Get 3 routes from Google Maps
+4. Calculate center point for each route
+5. Fetch AQI data for each center point
+6. Get weather data
+7. Generate explanations
+8. Return the complete JSON response matching the exact format specified in your instructions
+
+Remember: Return ONLY valid JSON, no markdown, no code blocks, just pure JSON."""
+        
+        # Run the agent asynchronously (required for async tools)
+        response = await travel_agent.arun(
+            input=full_query,
+            stream=False
+        )
+        
+        # Extract content from response
+        content = response.content if hasattr(response, 'content') else str(response)
+        
+        # Try to parse as JSON (agent should return pure JSON)
+        import json
+        import re
+        
+        # Try to extract JSON from response (in case agent wraps it)
+        json_match = re.search(r'\{.*\}', content, re.DOTALL)
+        if json_match:
+            try:
+                result = json.loads(json_match.group())
+                return result
+            except json.JSONDecodeError:
+                # If JSON parsing fails, try to extract it differently
+                pass
+        
+        # If direct parsing fails, try to find JSON in the response
+        try:
+            result = json.loads(content)
+            return result
+        except json.JSONDecodeError:
+            # If still fails, return error
+            raise HTTPException(
+                status_code=500,
+                detail=f"Agent did not return valid JSON. Response: {content[:500]}"
+            )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Travel planning failed: {str(e)}")
 
 
 @app.post("/api/analyze-routes", response_model=RouteAnalysisResponse)

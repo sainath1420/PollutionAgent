@@ -1,7 +1,7 @@
 """Agno-based agent system for PollutionAgent with AG-UI integration."""
-AGNO_AVAILABLE = False
+AGNO_AVAILABLE = True
 AGUI_AVAILABLE = False
-
+from agno.models.openai import OpenAIChat
 # Try to import Agno core components FIRST (before config to avoid circular issues)
 try:
     from agno.agent.agent import Agent
@@ -265,9 +265,6 @@ class PollutionAgentTools:
 def create_pollution_agent():
     """Create the main PollutionAgent using Agno."""
     
-    if not AGNO_AVAILABLE:
-        return None
-    
     # Initialize tools
     pollution_tools = PollutionAgentTools()
     
@@ -318,12 +315,13 @@ Always provide:
 - Visual components when appropriate (maps, route comparisons, dashboards)
 
 Be conversational, helpful, and focus on helping users make health-aware travel decisions.""",
-        add_datetime_to_instructions=True,
+        add_datetime_to_context=True,
         markdown=True,
         tools=[toolkit],
     )
     
     return agent
+
 
 
 def create_agui_app():
@@ -352,4 +350,29 @@ def create_agui_app():
     except Exception as e:
         print(f"Error creating AG-UI app: {e}")
         return None
+
+
+def create_basic_pollution_agent():
+    """Create a basic PollutionAgent that returns structured JSON data."""
+    
+    # Initialize tools
+    pollution_tools = PollutionAgentTools()
+    
+    # Check if settings are available
+    if not settings:
+        raise ValueError("Settings not loaded. Check .env file configuration.")
+    
+    # Create agent with Gemini
+    agent = Agent(
+        name="BasicPollutionAgent",
+        model=OpenAIChat(
+            api_key=settings.openai_api_key
+        ),
+        instructions="You are a basic pollution data fetcher. Your only job is to fetch pollution data for the given location using the provided tool.",
+        tools=[pollution_tools.get_pollution_data],
+        output_schema=PollutionData,
+        use_json_mode=True
+    )
+    
+    return agent
 

@@ -51,6 +51,7 @@ Be helpful, friendly, and focus on helping users make informed decisions about t
             get_weather_data,
         ],
         markdown=True,
+        debug_mode=True
     )
     
     return agent
