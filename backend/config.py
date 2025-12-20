@@ -1,6 +1,5 @@
 """Configuration management for PollutionAgent backend."""
 import os
-import re
 from typing import Optional, List
 from dotenv import load_dotenv
 from pydantic import Field, field_validator
@@ -10,20 +9,6 @@ load_dotenv()
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables."""
-    
-    # API Keys
-    waqi_api_key: str = os.getenv("WAQI_API_KEY")
-    openweather_api_key: str = os.getenv("OPENWEATHER_API_KEY")
-    google_maps_api_key: Optional[str] = os.getenv("GOOGLE_MAPS_API_KEY")
-    openai_api_key: str = os.getenv("OPENAI_API_KEY")
-    gemini_api_key: Optional[str] = None  # Optional: Legacy, not used
-    google_cloud_project: Optional[str] = os.getenv("GOOGLE_CLOUD_PROJECT")
-
-    # Google Cloud Credentials (for GoogleMapTools)
-    # Can be set via environment variable GOOGLE_APPLICATION_CREDENTIALS (path to JSON file)
-    # Or via GOOGLE_CREDENTIALS_PATH in .env file
-    google_credentials_path: Optional[str] = os.getenv("GOOGLE_CREDENTIALS_PATH") or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
     """Unified application settings using environment variables."""
 
     # Application Settings
@@ -42,14 +27,17 @@ class Settings(BaseSettings):
     cors_origin_list: Optional[List[str]] = Field(default=None, validate_default=True, env="CORS_ORIGIN_LIST")
 
     # API Keys - Required
-    openweather_api_key: str = Field(env="OPENWEATHER_API_KEY")
-    openai_api_key: str = Field(env="OPENAI_API_KEY", description="OpenAI API key for GPT-4o-mini")
+    openweather_api_key: str = Field(description="OpenWeather API key", env="OPENWEATHER_API_KEY")
+    openai_api_key: str = Field(description="OpenAI API key for GPT-4o-mini", env="OPENAI_API_KEY")
 
     # API Keys - Optional
-    waqi_api_key: Optional[str] = Field(default=None, env="WAQI_API_KEY", description="WAQI API for ground-based AQI data")
-    google_maps_api_key: Optional[str] = Field(default=None, env="GOOGLE_MAPS_API_KEY", description="For route analysis")
-    gemini_api_key: Optional[str] = Field(default=None, env="GEMINI_API_KEY", description="Legacy, not used")
+    waqi_api_key: Optional[str] = Field(default=None, description="WAQI API for ground-based AQI data", env="WAQI_API_KEY")
+    google_maps_api_key: Optional[str] = Field(default=None, description="For route analysis", env="GOOGLE_MAPS_API_KEY")
+    gemini_api_key: Optional[str] = Field(default=None, description="Legacy, not used", env="GEMINI_API_KEY")
     google_cloud_project: Optional[str] = Field(default=None, env="GOOGLE_CLOUD_PROJECT")
+
+    # Google Cloud Credentials
+    google_credentials_path: Optional[str] = Field(default=None, env="GOOGLE_APPLICATION_CREDENTIALS")
     
     # API Endpoints
     waqi_base_url: str = Field(default="https://api.waqi.info", env="WAQI_BASE_URL")
@@ -116,15 +104,24 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-# Debug: Check if WAQI API key is loaded
+# Debug: Check if key APIs are loaded
 if settings.waqi_api_key:
-    print(f"✓ WAQI API key loaded (length: {len(settings.waqi_api_key)})")
+    print(f"✓ WAQI API key loaded")
 else:
-    print("⚠ WAQI API key not found in .env file or environment variables")
+    print("⚠ WAQI API key not found in .env file")
+
+if settings.openweather_api_key:
+    print(f"✓ OpenWeather API key loaded")
+else:
+    print("⚠ OpenWeather API key not found in .env file")
+
+if settings.openai_api_key:
+    print(f"✓ OpenAI API key loaded")
+else:
+    print("⚠ OpenAI API key not found in .env file")
 
 # Debug: Show CORS origins
 if settings.cors_origin_list:
     print(f"✓ CORS origins configured: {settings.cors_origin_list}")
 else:
     print("⚠ CORS origins not configured, using defaults")
-
