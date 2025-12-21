@@ -30,8 +30,8 @@ const Sidebar = ({ isOpen, onToggle, activeItem: externalActiveItem, onItemClick
     
     // Navigate to route
     const routeMap: Record<string, string> = {
-      'dashboard': '/dashboard',
       'travel': '/travel',
+      'dashboard': '/dashboard',
       'history': '/history',
       'settings': '/settings',
     };
@@ -88,6 +88,21 @@ const Sidebar = ({ isOpen, onToggle, activeItem: externalActiveItem, onItemClick
       <nav className={`flex-1 flex flex-col transition-all duration-500 ${isOpen ? 'px-3 py-2' : 'px-2 py-2'}`}>
         {/* Main Navigation Items */}
         <div className={`flex-1 overflow-y-auto gap-1.5 flex flex-col ${isOpen ? '' : 'items-center'}`}>
+
+          {/* Dashboard */}
+          <div
+            onClick={() => handleItemClick('travel')}
+            className={`flex items-center gap-2.5 rounded-xl cursor-pointer transition-all ${
+              isOpen ? 'px-3 py-2' : 'w-10 h-10 justify-center'
+            } ${
+              activeItem === 'travel'
+                ? 'bg-gradient-to-br from-primary/30 to-primary/20 text-primary border border-primary/40 shadow-md shadow-primary/20'
+                : 'bg-slate-100/50 hover:bg-slate-100 text-slate-600 hover:text-slate-800 border border-slate-200/50'
+            }`}
+          >
+            <MapPin className="w-4 h-4 flex-shrink-0" />
+            {isOpen && <span className="text-xs font-medium whitespace-nowrap">Travel</span>}
+          </div>
           <div
             onClick={() => handleItemClick('dashboard')}
             className={`flex items-center gap-2.5 rounded-xl cursor-pointer transition-all ${
@@ -102,19 +117,6 @@ const Sidebar = ({ isOpen, onToggle, activeItem: externalActiveItem, onItemClick
             {isOpen && <span className="text-xs font-medium whitespace-nowrap">Dashboard</span>}
           </div>
 
-          <div
-            onClick={() => handleItemClick('travel')}
-            className={`flex items-center gap-2.5 rounded-xl cursor-pointer transition-all ${
-              isOpen ? 'px-3 py-2' : 'w-10 h-10 justify-center'
-            } ${
-              activeItem === 'travel'
-                ? 'bg-gradient-to-br from-primary/30 to-primary/20 text-primary border border-primary/40 shadow-md shadow-primary/20'
-                : 'bg-slate-100/50 hover:bg-slate-100 text-slate-600 hover:text-slate-800 border border-slate-200/50'
-            }`}
-          >
-            <MapPin className="w-4 h-4 flex-shrink-0" />
-            {isOpen && <span className="text-xs font-medium whitespace-nowrap">Travel</span>}
-          </div>
 
           <div
             onClick={() => handleItemClick('history')}

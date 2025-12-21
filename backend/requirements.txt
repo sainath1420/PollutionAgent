@@ -11,5 +11,7 @@ numpy==1.26.2
 pandas==2.1.4
 agno
 googlemaps>=4.10.0
-google-maps-places>=1.0.0
+google-maps-places>=0.5.0
 dotenv
+sqlalchemy[asyncio]>=2.0.0
+asyncpg>=0.29.0

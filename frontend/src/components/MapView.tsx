@@ -42,6 +42,7 @@ interface MapViewProps {
   resetKey?: string | number; // Key to force reset when route changes
   selectedRouteId?: string | null; // Selected route ID to highlight
   travelData?: any; // Full travel data for AQI info
+  onRouteClick?: (routeId: string) => void; // Callback when route is selected
 }
 
 const libraries: ("drawing" | "geometry" | "places" | "visualization" | "marker")[] = ['places', 'geometry', 'marker'];
@@ -50,7 +51,7 @@ const libraries: ("drawing" | "geometry" | "places" | "visualization" | "marker"
 const DEFAULT_CENTER = { lat: 20.5937, lng: 78.9629 }; // Center of India
 const DEFAULT_ZOOM = 5;
 
-const MapView = ({ route, routes, startLocation, destination, startLabel, endLabel, onMapClick, pollutionSources = [], analysisData, onAnalysisCardClose, resetKey, selectedRouteId, travelData }: MapViewProps) => {
+const MapView = ({ route, routes, startLocation, destination, startLabel, endLabel, onMapClick, pollutionSources = [], analysisData, onAnalysisCardClose, resetKey, selectedRouteId, travelData, onRouteClick }: MapViewProps) => {
   const mapRef = useRef<google.maps.Map | null>(null);
   const directionsServiceRef = useRef<google.maps.DirectionsService | null>(null);
   const directionsRenderersRef = useRef<google.maps.DirectionsRenderer[]>([]);
@@ -235,13 +236,13 @@ const MapView = ({ route, routes, startLocation, destination, startLabel, endLab
 
         // Assign distinct colors to each route if not provided
         let routeColor = routeConfig.color;
-        if (!routeColor) {
+        if (routeColor) {
           const colorMap: Record<string, string> = {
             'A': '#10b981', // Green for route A (recommended)
             'B': '#f59e0b', // Amber for route B
             'C': '#ef4444', // Red for route C
           };
-          routeColor = colorMap[routeConfig.label] || '#13eca4';
+          routeColor = colorMap[routeConfig.label];
         }
 
         const renderer = new google.maps.DirectionsRenderer({
@@ -368,13 +369,13 @@ const MapView = ({ route, routes, startLocation, destination, startLabel, endLab
           
           // Assign distinct colors
           let routeColor = routeConfig.color;
-          if (!routeColor) {
+          if (routeColor) {
             const colorMap: Record<string, string> = {
               'A': '#10b981',
               'B': '#f59e0b',
               'C': '#ef4444',
             };
-            routeColor = colorMap[routeConfig.label] || '#13eca4';
+            routeColor = colorMap[routeConfig["label"]] || '#13eca4';
           }
 
           const labelContent = document.createElement('div');
@@ -446,10 +447,22 @@ const MapView = ({ route, routes, startLocation, destination, startLabel, endLab
     }
   }, [routes, startLocation, destination, selectedRouteId, travelData, startLabel, endLabel, clearRenderers]);
 
-  // Calculate routes when dependencies change
+  // Calculate routes when dependencies change or map becomes ready
   useEffect(() => {
-    if (mapRef.current && directionsServiceRef.current) {
-      calculateRoutes();
+    // Check if we have all required data
+    if (routes && routes.length > 0 && startLocation && destination) {
+      // Wait a bit for map to be fully initialized if not ready yet
+      if (mapRef.current && directionsServiceRef.current) {
+        calculateRoutes();
+      } else {
+        // If map isn't ready, retry after a short delay (map might be loading)
+        const timeoutId = setTimeout(() => {
+          if (mapRef.current && directionsServiceRef.current && routes && routes.length > 0 && startLocation && destination) {
+            calculateRoutes();
+          }
+        }, 200);
+        return () => clearTimeout(timeoutId);
+      }
     }
   }, [calculateRoutes]);
 
@@ -702,18 +715,23 @@ const MapView = ({ route, routes, startLocation, destination, startLabel, endLab
               
               // Assign distinct colors
               let routeColor = routeConfig.color;
-              if (!routeColor) {
+              if (routeColor) {
                 const colorMap: Record<string, string> = {
                   'A': '#10b981',
                   'B': '#f59e0b',
                   'C': '#ef4444',
                 };
-                routeColor = colorMap[routeConfig.label] || '#13eca4';
+                routeColor = colorMap[routeConfig.label];
               }
 
               return (
                 <div
                   key={routeConfig.id}
+                  onClick={() => {
+                    if (onRouteClick) {
+                      onRouteClick(routeConfig.id);
+                    }
+                  }}
                   className={`flex flex-col gap-1.5 p-2.5 rounded-lg transition-all cursor-pointer border ${
                     isSelected 
                       ? 'bg-slate-50 border-slate-300 shadow-sm' 
@@ -747,41 +765,6 @@ const MapView = ({ route, routes, startLocation, destination, startLabel, endLab
               );
             })}
           </div>
-        </div>
-      )}
-
-      {/* Live AQI Panel - Top Right */}
-      {selectedRouteId && travelData && (
-        <div className="absolute top-4 right-4 z-10 bg-white/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-slate-200/50 min-w-[160px]">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-            <p className="text-xs font-semibold text-slate-700">Live AQI Data</p>
-          </div>
-          {(() => {
-            const route = routes?.find(r => r.id === selectedRouteId);
-            const aqiData = travelData?.aqi?.routes?.find((r: any) => r.routeId === selectedRouteId);
-            if (!aqiData || !route) return <p className="text-xs text-slate-500">Select a route</p>;
-            
-            const aqiLevel = (aqiData.level || 'caution') as 'healthy' | 'moderate' | 'caution';
-            const aqiConfigMap = {
-              healthy: { icon: Leaf, label: 'Good', bgColor: 'bg-green-50', textColor: 'text-green-700' },
-              moderate: { icon: Wind, label: 'Moderate', bgColor: 'bg-yellow-50', textColor: 'text-yellow-700' },
-              caution: { icon: AlertTriangle, label: 'Unhealthy', bgColor: 'bg-orange-50', textColor: 'text-orange-700' },
-            };
-            const aqiConfig = aqiConfigMap[aqiLevel] || aqiConfigMap.caution;
-            const Icon = aqiConfig.icon;
-            
-            return (
-              <div className={`${aqiConfig.bgColor} rounded-lg p-2.5`}>
-                <div className="flex items-center gap-2 mb-1">
-                  <Icon className={`w-4 h-4 ${aqiConfig.textColor}`} />
-                  <span className={`text-2xl font-bold ${aqiConfig.textColor}`}>{aqiData.aqi}</span>
-                </div>
-                <p className={`text-xs ${aqiConfig.textColor}`}>{aqiConfig.label} Air Quality</p>
-                <p className="text-xs text-slate-600 mt-1 truncate">{route.name}</p>
-              </div>
-            );
-          })()}
         </div>
       )}
 

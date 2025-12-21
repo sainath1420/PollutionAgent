@@ -170,3 +170,27 @@ class TravelRequest(BaseModel):
     user_lat: Optional[float] = Field(None, description="Optional user latitude")
     user_lon: Optional[float] = Field(None, description="Optional user longitude")
 
+
+class TripSessionCreate(BaseModel):
+    """Request model for creating a trip session."""
+    travel_data: Dict[str, Any] = Field(description="Full travel response data")
+    title: Optional[str] = Field(None, description="Optional title for the trip")
+    origin: Optional[str] = Field(None, description="Origin address")
+    destination: Optional[str] = Field(None, description="Destination address")
+
+
+class TripSessionResponse(BaseModel):
+    """Response model for trip session."""
+    id: int
+    session_id: str
+    created_at: datetime
+    updated_at: datetime
+    title: Optional[str]
+    origin: Optional[str]
+    destination: Optional[str]
+    travel_data: Dict[str, Any]
+    route_count: int
+    recommended_route_id: Optional[str]
+    
+    class Config:
+        from_attributes = True

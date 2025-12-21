@@ -7,20 +7,36 @@ import uvicorn
 import asyncio
 
 from models import (
-    Location, AnalysisResponse, TravelRequest
+    Location, AnalysisResponse, ChatRequest, ChatMessage,
+    RouteRequest, RouteAnalysisResponse, TravelRequest
 )
 from agents import (
     DataAgent,
     FusionAgent,
     ReasoningAgent,
-    EvidenceAgent,
+    EvidenceAgent
 )
 from config import settings
+# from agents.pollution_agent import create_pollution_agent  # Not implemented yet
 from agno_agent import create_basic_pollution_agent
-from agents.travel_agent import create_travel_agent
+from agents.travel_agent import create_travel_agent, TravelAgentTools
+from routes import sessions as sessions_router
+from database import init_db
+
+# Create main pollution agent for chat - optional
+try:
+    # pollution_agent = create_pollution_agent()  # Not implemented yet
+    pollution_agent = None
+except Exception as e:
+    print(f"Warning: Pollution agent not initialized: {str(e)}")
+    pollution_agent = None
 
 # Create basic pollution agent for API
-basic_pollution_agent = create_basic_pollution_agent()
+try:
+    basic_pollution_agent = create_basic_pollution_agent()
+except Exception as e:
+    print(f"Warning: Basic pollution agent not initialized: {str(e)}")
+    basic_pollution_agent = None
 # Create travel agent
 try:
     travel_agent, travel_tools = create_travel_agent()
@@ -47,13 +63,29 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Include routers
+app.include_router(sessions_router.router)
+
+# Initialize database on startup
+@app.on_event("startup")
+async def startup_event():
+    """Initialize database on startup."""
+    try:
+        await init_db()
+    except Exception as e:
+        print(f"Warning: Database initialization failed: {str(e)}")
+        print("This is okay if tables already exist or DATABASE_URL is not configured.")
+
 # Agent is initialized above
 
 # Initialize agents
 data_agent = DataAgent()
+# route_data_agent = RouteDataAgent()  # Not implemented yet
+# route_fusion_agent = RouteFusionAgent()  # Not implemented yet
 fusion_agent = FusionAgent()
 reasoning_agent = ReasoningAgent()
 evidence_agent = EvidenceAgent()
+# chat_agent = ChatAgent()  # Not used currently
 
 
 @app.get("/")
@@ -122,12 +154,67 @@ async def analyze_location(location: Location):
         raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
 
+@app.post("/api/chat", response_model=ChatMessage)
+async def chat(request: ChatRequest):
+    """
+    Handle conversational chat with the AI agent using Agno.
+    
+    This endpoint uses agent.run() to process user queries with available tools.
+    """
+    if not pollution_agent:
+        raise HTTPException(
+            status_code=503,
+            detail="Chat agent is not available. Pollution agent is not implemented yet."
+        )
+    
+    try:
+        # Build user message with context
+        user_message = request.message
+        
+        # Add location context if provided
+        if request.location:
+            user_message += f" (Location: {request.location.latitude}, {request.location.longitude}"
+            if request.location.address:
+                user_message += f", {request.location.address}"
+            user_message += ")"
+        
+        # Run agent with the query
+        # Using debug=True as requested
+        # Run in thread pool since agent.run() is synchronous
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(
+            None,
+            lambda: pollution_agent.run(
+                input=user_message,
+                stream=False,
+                debug=True
+            )
+        )
+        
+        # Extract content from response
+        content = response.content if hasattr(response, 'content') else str(response)
+        
+        return ChatMessage(
+            role="assistant",
+            content=content
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
+
+
 @app.get("/api/pollution")
 async def get_pollution_data(lat: float, lon: float):
     """
     Get raw pollution data for a location.
     """
     try:
+        if not basic_pollution_agent:
+            raise HTTPException(
+                status_code=503,
+                detail="Basic pollution agent is not available. Please check API key configuration."
+            )
+        
         # Run agent asynchronously to get structured data
         response = await basic_pollution_agent.arun(
             f"Get pollution data for lat={lat}, lon={lon}"
@@ -233,6 +320,20 @@ Remember: Return ONLY valid JSON, no markdown, no code blocks, just pure JSON.""
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Travel planning failed: {str(e)}")
+
+
+@app.post("/api/analyze-routes", response_model=RouteAnalysisResponse)
+async def analyze_routes(request: RouteRequest):
+    """
+    Travel planning endpoint that accepts natural language queries.
+    
+    NOTE: This endpoint is currently disabled - RouteDataAgent and RouteFusionAgent are not implemented.
+    Use /api/travel endpoint instead which uses TravelAgent.
+    """
+    raise HTTPException(
+        status_code=501,
+        detail="This endpoint is not implemented yet. Please use /api/travel endpoint instead."
+    )
 
 
 if __name__ == "__main__":

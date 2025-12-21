@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Send, MapPin } from 'lucide-react';
+import { Sparkles, Send, MapPin, User } from 'lucide-react';
 import { PollutionDetectionResponse } from '@/lib/api/pollution-detection';
 import { AnalysisResponse } from '@/lib/api/pollution-analysis';
 import PollutionDetectionPanel from './PollutionDetectionPanel';
@@ -44,7 +44,8 @@ const ChatInterface = ({ analysisData, onTravelDataUpdate, pendingLocation }: Ch
   const [chatLoadingMessageIndex, setChatLoadingMessageIndex] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const lastProcessedLocationRef = useRef<{ lat: number; lng: number } | null>(null);
+  const lastProcessedLocationRef = useRef<{ lat: number; lng: number } | null>(null); // Tracks processed analysis
+  const lastPendingLocationRef = useRef<{ lat: number; lng: number } | null>(null); // Tracks shown location messages
   const loadingIntervalRef = useRef<number | null>(null);
   const chatLoadingIntervalRef = useRef<number | null>(null);
 
@@ -77,14 +78,15 @@ const ChatInterface = ({ analysisData, onTravelDataUpdate, pendingLocation }: Ch
   // Handle pending location - show coordinates and cycling loading message
   useEffect(() => {
     if (pendingLocation) {
-      // Check if this is a new location
+      // Check if this is a new location using separate ref for location messages
       const locationKey = `${pendingLocation.lat.toFixed(6)},${pendingLocation.lng.toFixed(6)}`;
-      const lastLocationKey = lastProcessedLocationRef.current 
-        ? `${lastProcessedLocationRef.current.lat.toFixed(6)},${lastProcessedLocationRef.current.lng.toFixed(6)}`
+      const lastPendingKey = lastPendingLocationRef.current 
+        ? `${lastPendingLocationRef.current.lat.toFixed(6)},${lastPendingLocationRef.current.lng.toFixed(6)}`
         : null;
       
-      if (locationKey !== lastLocationKey) {
-        // New location - add coordinates message and start loading
+      if (locationKey !== lastPendingKey) {
+        // New location - mark as shown and add coordinates message
+        lastPendingLocationRef.current = { lat: pendingLocation.lat, lng: pendingLocation.lng };
         setIsAnalyzingLocation(true);
         setLoadingMessageIndex(0);
         
@@ -156,42 +158,56 @@ const ChatInterface = ({ analysisData, onTravelDataUpdate, pendingLocation }: Ch
       // Build response message - only analysis section (metrics shown on map)
       let responseContent = `## 📊 Air Quality Analysis for ${locationName}\n\n`;
       
-      // Analysis
-      if (analysisResponse.reasoning) {
-        responseContent += `## Analysis\n\n`;
-        responseContent += `${analysisResponse.reasoning.explanation}\n\n`;
-        
-        if (analysisResponse.reasoning.primary_cause) {
-          responseContent += `### Primary Cause\n`;
-          responseContent += `${analysisResponse.reasoning.primary_cause}\n\n`;
-        }
-        
-        if (analysisResponse.reasoning.secondary_factors && analysisResponse.reasoning.secondary_factors.length > 0) {
-          responseContent += `### Contributing Factors\n`;
-          analysisResponse.reasoning.secondary_factors.forEach(factor => {
-            responseContent += `- ${factor}\n`;
-          });
-          responseContent += `\n`;
-        }
-        
-        if (analysisResponse.reasoning.sources && analysisResponse.reasoning.sources.length > 0) {
-          responseContent += `### Identified Sources\n`;
-          analysisResponse.reasoning.sources.forEach(source => {
-            responseContent += `- ${source}\n`;
-          });
-          responseContent += `\n`;
-        }
-        
-        if (analysisResponse.reasoning.health_advisory) {
-          responseContent += `### ⚠️ Health Advisory\n`;
-          responseContent += `${analysisResponse.reasoning.health_advisory}\n\n`;
-        }
-      }
+      // Check if we have valid analysis data
+      const hasReasoning = analysisResponse.reasoning && analysisResponse.reasoning.explanation;
+      const hasEvidence = analysisResponse.evidence?.aqi_trend_summary;
       
-      // Evidence Summary
-      if (analysisResponse.evidence?.aqi_trend_summary) {
-        responseContent += `## Evidence Summary\n\n`;
-        responseContent += `${analysisResponse.evidence.aqi_trend_summary}\n`;
+      if (!hasReasoning && !hasEvidence) {
+        // Fallback message if no analysis data available
+        responseContent += `Analysis data is being processed. Please check the map for air quality metrics.\n\n`;
+        if (analysisResponse.fused_data?.pollution?.aqi) {
+          responseContent += `Current AQI: ${analysisResponse.fused_data.pollution.aqi}\n`;
+        }
+      } else {
+        // Analysis
+        if (analysisResponse.reasoning) {
+          responseContent += `## Analysis\n\n`;
+          if (analysisResponse.reasoning.explanation) {
+            responseContent += `${analysisResponse.reasoning.explanation}\n\n`;
+          }
+          
+          if (analysisResponse.reasoning.primary_cause) {
+            responseContent += `### Primary Cause\n`;
+            responseContent += `${analysisResponse.reasoning.primary_cause}\n\n`;
+          }
+          
+          if (analysisResponse.reasoning.secondary_factors && analysisResponse.reasoning.secondary_factors.length > 0) {
+            responseContent += `### Contributing Factors\n`;
+            analysisResponse.reasoning.secondary_factors.forEach(factor => {
+              responseContent += `- ${factor}\n`;
+            });
+            responseContent += `\n`;
+          }
+          
+          if (analysisResponse.reasoning.sources && analysisResponse.reasoning.sources.length > 0) {
+            responseContent += `### Identified Sources\n`;
+            analysisResponse.reasoning.sources.forEach(source => {
+              responseContent += `- ${source}\n`;
+            });
+            responseContent += `\n`;
+          }
+          
+          if (analysisResponse.reasoning.health_advisory) {
+            responseContent += `### ⚠️ Health Advisory\n`;
+            responseContent += `${analysisResponse.reasoning.health_advisory}\n\n`;
+          }
+        }
+        
+        // Evidence Summary
+        if (analysisResponse.evidence?.aqi_trend_summary) {
+          responseContent += `## Evidence Summary\n\n`;
+          responseContent += `${analysisResponse.evidence.aqi_trend_summary}\n`;
+        }
       }
       
       const analysisMessage: Message = {
@@ -438,7 +454,7 @@ const ChatInterface = ({ analysisData, onTravelDataUpdate, pendingLocation }: Ch
             </div>
             {message.role === 'user' && (
               <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-primary to-[#0fd693] flex items-center justify-center flex-shrink-0 shadow-lg shadow-primary/20">
-                <span className="text-black text-[10px] font-bold">U</span>
+                <User className="w-3.5 h-3.5 text-black" />
               </div>
             )}
           </div>

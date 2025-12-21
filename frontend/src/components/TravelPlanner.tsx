@@ -23,6 +23,7 @@ interface TravelPlannerProps {
   onTravelDataUpdate?: (travelData: any) => void; // Callback to update travel data in parent
   onRouteClick?: (routeId: string) => void; // Callback when route explanation card is clicked
   selectedRouteId?: string | null; // Selected route ID for highlighting
+  isReadOnly?: boolean; // If true, disable find route functionality (viewing saved session)
 }
 
 interface RouteOption {
@@ -38,7 +39,7 @@ interface RouteOption {
   route: Route;
 }
 
-export default function TravelPlanner({ onBack, onRouteSelect, travelData, onTravelDataUpdate, onRouteClick, selectedRouteId }: TravelPlannerProps) {
+export default function TravelPlanner({ onBack, onRouteSelect, travelData, onTravelDataUpdate, onRouteClick, selectedRouteId, isReadOnly = false }: TravelPlannerProps) {
   const navigate = useNavigate();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -135,34 +136,36 @@ export default function TravelPlanner({ onBack, onRouteSelect, travelData, onTra
           </div>
         </div>
 
-        {/* Input Fields */}
-        <div className="space-y-2">
-          <div className="relative">
-            <input
-              type="text"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              placeholder="From"
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-            />
+        {/* Input Fields - Hidden when viewing saved session */}
+        {!isReadOnly && (
+          <div className="space-y-2">
+            <div className="relative">
+              <input
+                type="text"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                placeholder="From"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+              />
+            </div>
+            <div className="relative">
+              <input
+                type="text"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                placeholder="To"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+              />
+            </div>
+            <button
+              onClick={handleFindRoute}
+              disabled={loading || !from.trim() || !to.trim()}
+              className="w-full py-2.5 bg-gradient-to-r from-primary via-primary to-[#0fd693] hover:from-[#0fd693] hover:via-primary hover:to-primary text-black text-sm font-semibold rounded-xl transition-all shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {loading ? 'Finding Routes...' : 'Find Route'}
+            </button>
           </div>
-          <div className="relative">
-            <input
-              type="text"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              placeholder="To"
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-            />
-          </div>
-          <button
-            onClick={handleFindRoute}
-            disabled={loading || !from.trim() || !to.trim()}
-            className="w-full py-2.5 bg-gradient-to-r from-primary via-primary to-[#0fd693] hover:from-[#0fd693] hover:via-primary hover:to-primary text-black text-sm font-semibold rounded-xl transition-all shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? 'Finding Routes...' : 'Find Route'}
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Content */}

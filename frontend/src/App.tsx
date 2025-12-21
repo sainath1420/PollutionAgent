@@ -6,10 +6,12 @@ import WelcomeScreen from './components/WelcomeScreen';
 import MapView from './components/MapView';
 import RouteCard from './components/RouteCard';
 import TravelPlanner from './components/TravelPlanner';
+import RecentTrips from './components/RecentTrips';
 import { Route } from './lib/api/travel';
 import { PollutionSource } from './lib/api/pollution-detection';
 import { AnalysisResponse } from './lib/api/pollution-analysis';
 import pollutionAnalysisApi from './lib/api/pollution-analysis';
+import sessionsApi from './lib/api/sessions';
 
 function App() {
   const location = useLocation();
@@ -34,6 +36,22 @@ function App() {
   const [travelData, setTravelData] = useState<any>(null); // Store travel query response
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null); // Selected route ID for highlighting
   const [pendingLocation, setPendingLocation] = useState<{ lat: number; lng: number } | null>(null); // Pending location to analyze
+  const [isViewingSavedSession, setIsViewingSavedSession] = useState(false); // Track if viewing a saved session
+  const [isFromChatInterface, setIsFromChatInterface] = useState(false); // Track if navigating from ChatInterface
+  
+  // Load travel data from navigation state (when coming from RecentTrips)
+  useEffect(() => {
+    const state = (location.state as any);
+    if (state?.travelData && location.pathname === '/travel') {
+      setTravelData(state.travelData);
+      setIsViewingSavedSession(true); // Mark as viewing saved session
+      setIsFromChatInterface(false); // Coming from RecentTrips, not ChatInterface
+    } else if (location.pathname !== '/travel') {
+      // Reset when navigating away from travel route
+      setIsViewingSavedSession(false);
+      setIsFromChatInterface(false);
+    }
+  }, [location]);
 
   // Reset map state when navigating to non-map routes or when route changes
   useEffect(() => {
@@ -126,8 +144,29 @@ function App() {
     setAnalysisData({ location, analysis });
   };
 
-  const handleTravelDataUpdate = (travelData: any) => {
+  const handleTravelDataUpdate = async (travelData: any) => {
     setTravelData(travelData);
+    setIsFromChatInterface(true); // Mark that we're coming from ChatInterface
+    
+    // Save session to database
+    if (travelData && travelData.routes && travelData.routes.length > 0) {
+      try {
+        const origin = travelData.markers?.start?.label || null;
+        const destination = travelData.markers?.end?.label || null;
+        const title = origin && destination ? `${origin} to ${destination}` : null;
+        
+        await sessionsApi.create({
+          travel_data: travelData,
+          title: title || undefined,
+          origin: origin || undefined,
+          destination: destination || undefined,
+        });
+      } catch (error) {
+        console.error('Error saving session:', error);
+        // Don't block the user flow if saving fails
+      }
+    }
+    
     // Navigation to /travel route is handled in ChatInterface component
   };
 
@@ -193,7 +232,7 @@ function App() {
               </div>
 
               {/* Right Side Panel - Welcome Screen or Chat Interface */}
-              <div className="w-96 h-full z-20 pointer-events-none p-2">
+              <div className="w-[461px] h-full z-20 pointer-events-none p-2 flex-shrink-0">
                 <div className="h-full pointer-events-auto">
                   <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
                     {hasClickedMap ? (
@@ -214,7 +253,7 @@ function App() {
           {/* Travel Route */}
           <RouterRoute path="/travel" element={
             <div className="flex-1 h-full flex flex-row overflow-hidden">
-              <div className="flex-1 relative z-0 w-full h-full rounded-3xl overflow-hidden">
+              <div className="flex-1 relative z-0 h-full rounded-3xl overflow-hidden">
                 <MapView
                   route={currentRoute}
                   routes={travelData?.routes}
@@ -227,11 +266,12 @@ function App() {
                   analysisData={analysisData}
                   onAnalysisCardClose={() => setAnalysisData(null)}
                   resetKey={mapResetKey}
-                  selectedRouteId={selectedRouteId}
+                  selectedRouteId={selectedRouteId || undefined}
                   travelData={travelData}
+                  onRouteClick={setSelectedRouteId}
                 />
               </div>
-              <div className="w-96 h-full z-20 pointer-events-none p-2">
+              <div className="w-[464px] h-full z-20 pointer-events-none p-2 flex-shrink-0">
                 <div className="h-full pointer-events-auto">
                   <div className="bg-gradient-to-br from-white/90 via-white/85 to-white/90 backdrop-blur-2xl rounded-3xl border border-slate-200/50 shadow-xl overflow-hidden h-full flex flex-col">
                     <TravelPlanner 
@@ -240,6 +280,7 @@ function App() {
                       onTravelDataUpdate={handleTravelDataUpdate}
                       onRouteClick={setSelectedRouteId}
                       selectedRouteId={selectedRouteId}
+                      isReadOnly={isViewingSavedSession || isFromChatInterface}
                     />
                   </div>
                 </div>
@@ -249,11 +290,8 @@ function App() {
           
           {/* History Route */}
           <RouterRoute path="/history" element={
-            <div className="flex-1 h-full flex items-center justify-center">
-              <div className="text-center">
-                <h2 className="text-2xl font-bold text-slate-800 mb-2">Recent Trips</h2>
-                <p className="text-slate-600">History feature coming soon...</p>
-              </div>
+            <div className="flex-1 h-full p-2">
+              <RecentTrips />
             </div>
           } />
           

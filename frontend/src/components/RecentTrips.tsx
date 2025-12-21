@@ -123,7 +123,7 @@ export default function RecentTrips() {
 
       {/* Sessions List */}
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="max-w-[450px] space-y-3">
+        <div className="flex flex-wrap gap-4">
           {sessions && sessions.length > 0 ? (
             sessions.map((session) => {
               const recommendedRoute = getRecommendedRoute(session);
@@ -135,7 +135,7 @@ export default function RecentTrips() {
                 <div
                   key={session.session_id}
                   onClick={() => handleTripClick(session)}
-                  className="bg-gradient-to-br from-white to-slate-50/50 border-2 border-slate-200 rounded-2xl p-4 cursor-pointer hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all group"
+                  className="bg-gradient-to-br from-white to-slate-50/50 border-2 border-slate-200 rounded-2xl p-4 cursor-pointer hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all group flex-shrink-0 w-[450px]"
                 >
                 {/* Header with title and delete */}
                 <div className="flex items-start justify-between mb-3">
