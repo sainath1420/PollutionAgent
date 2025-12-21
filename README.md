@@ -99,11 +99,11 @@ This system behaves like an **environmental investigator**, not a dashboard.
                   ▼
 ┌─────────────────────────────────────────┐
 │     Agno Multi-Agent System             │
-│     ├── Route Data Agent                │
+│     ├── Data Agent                      │
 │     ├── Fusion Agent                    │
-│     ├── Reasoning Agent (Gemini)        │
+│     ├── Reasoning Agent                 │
 │     ├── Evidence Agent                  │
-│     └── Chat Agent                      │
+│     └── Travel Agent                    │
 └─────────────────┬───────────────────────┘
                   │
                   ▼
@@ -122,38 +122,35 @@ This system behaves like an **environmental investigator**, not a dashboard.
 
 PollutionAtlas uses a **multi-agent, role-based architecture**, where each agent has one clear responsibility.
 
-### 📊 Route Data Agent
+### 📊 Data Agent
 
-* Fetches pollution and weather data along route segments
-* Inputs: Start, destination, route geometry
-* Outputs: Route-level AQI + weather context
+* Fetches pollution and weather data
+* Inputs: Location
+* Outputs: AQI + weather context
 
 ### 🔄 Fusion Agent
 
-* Combines pollution, weather, and route context
-* Normalizes values across routes
-* Detects route degradation and anomalies
+* Combines pollution and weather data
+* Normalizes values for analysis
+* Detects anomalies
 
-### 🧠 Reasoning Agent (Google Gemini)
+### 🧠 Reasoning Agent
 
-* Explains *why* a route is better or worse
-* Correlates pollution with traffic, wind, construction, and time of day
-* Produces probabilistic, human-readable reasoning
-
-**Example Output:**
-
-> "Although Route A is faster, it passes through a congested industrial corridor. Due to low wind speed and morning traffic, pollution exposure is higher. Route B is recommended for better air quality."
+* Explains *why* pollution levels are high or low
+* Correlates pollution with weather and time
+* Produces human-readable reasoning
 
 ### 📸 Evidence Agent
 
 * Generates explainable proof
-* Outputs trends, comparisons, satellite overlays, confidence scores
+* Outputs trends and confidence scores
 
-### 💬 Chat Agent
+### 🗺️ Travel Agent
 
-* Conversational interface for users
-* Answers *why*, *what changed*, and *what should I do*
-* Provides health advisories and recommendations
+* Orchestrates travel planning
+* Fetches routes from Google Maps
+* Analyzes air quality along routes
+* Recommends the healthiest route
 
 ---
 
@@ -228,7 +225,7 @@ CopilotKit enables:
 * Python 3.10+
 * FastAPI
 * Agno (Agent Orchestration)
-* Google Gemini (LLM)
+* OpenAI GPT-4o (LLM)
 * Pydantic, httpx
 
 ### Frontend
@@ -259,10 +256,10 @@ CopilotKit enables:
 
 ### Required API Keys
 
-* WAQI
 * OpenWeather
-* Google Maps (with Directions API enabled)
-* Google Gemini
+* OpenAI
+* WAQI (Optional)
+* Google Maps (Optional, for routing)
 
 ---
 
@@ -277,17 +274,13 @@ cd backend
 pip install -r requirements.txt
 ```
 
-Create `backend/.env`:
+Create `backend/.env` using the provided example:
 
-```env
-WAQI_API_KEY=your_key
-OPENWEATHER_API_KEY=your_key
-GOOGLE_MAPS_API_KEY=your_key
-GEMINI_API_KEY=your_key
-GOOGLE_CLOUD_PROJECT=your_project
-ENVIRONMENT=development
-BACKEND_URL=http://localhost:8000
+```bash
+cp .env.example .env
 ```
+
+Edit `.env` to add your API keys.
 
 Run backend:
 

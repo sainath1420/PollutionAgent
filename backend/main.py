@@ -7,25 +7,18 @@ import uvicorn
 import asyncio
 
 from models import (
-    Location, AnalysisResponse, ChatRequest, ChatMessage,
-    RouteRequest, RouteAnalysisResponse, TravelRequest
+    Location, AnalysisResponse, TravelRequest
 )
 from agents import (
     DataAgent,
-    RouteDataAgent,
-    RouteFusionAgent,
     FusionAgent,
     ReasoningAgent,
     EvidenceAgent,
-    ChatAgent
 )
 from config import settings
-from agents.pollution_agent import create_pollution_agent
 from agno_agent import create_basic_pollution_agent
-from agents.travel_agent import create_travel_agent, TravelAgentTools
+from agents.travel_agent import create_travel_agent
 
-# Create main pollution agent for chat
-pollution_agent = create_pollution_agent()
 # Create basic pollution agent for API
 basic_pollution_agent = create_basic_pollution_agent()
 # Create travel agent
@@ -58,12 +51,9 @@ app.add_middleware(
 
 # Initialize agents
 data_agent = DataAgent()
-route_data_agent = RouteDataAgent()
-route_fusion_agent = RouteFusionAgent()
 fusion_agent = FusionAgent()
 reasoning_agent = ReasoningAgent()
 evidence_agent = EvidenceAgent()
-chat_agent = ChatAgent()
 
 
 @app.get("/")
@@ -73,7 +63,6 @@ async def root():
         "message": "PollutionAgent API",
         "version": "1.0.0",
         "status": "operational",
-        "agent_enabled": pollution_agent is not None
     }
 
 
@@ -131,49 +120,6 @@ async def analyze_location(location: Location):
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
-
-
-@app.post("/api/chat", response_model=ChatMessage)
-async def chat(request: ChatRequest):
-    """
-    Handle conversational chat with the AI agent using Agno.
-    
-    This endpoint uses agent.run() to process user queries with available tools.
-    """
-    try:
-        # Build user message with context
-        user_message = request.message
-        
-        # Add location context if provided
-        if request.location:
-            user_message += f" (Location: {request.location.latitude}, {request.location.longitude}"
-            if request.location.address:
-                user_message += f", {request.location.address}"
-            user_message += ")"
-        
-        # Run agent with the query
-        # Using debug=True as requested
-        # Run in thread pool since agent.run() is synchronous
-        loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(
-            None,
-            lambda: pollution_agent.run(
-                input=user_message,
-                stream=False,
-                debug=True
-            )
-        )
-        
-        # Extract content from response
-        content = response.content if hasattr(response, 'content') else str(response)
-        
-        return ChatMessage(
-            role="assistant",
-            content=content
-        )
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
 
 
 @app.get("/api/pollution")
@@ -287,81 +233,6 @@ Remember: Return ONLY valid JSON, no markdown, no code blocks, just pure JSON.""
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Travel planning failed: {str(e)}")
-
-
-@app.post("/api/analyze-routes", response_model=RouteAnalysisResponse)
-async def analyze_routes(request: RouteRequest):
-    """
-    Analyze multiple routes and recommend the healthiest one.
-    
-    NOTE: This endpoint requires Google Maps API key to be configured.
-    Currently disabled - set GOOGLE_MAPS_API_KEY in .env to enable.
-    
-    This endpoint:
-    1. Gets multiple route options from Google Maps
-    2. Analyzes pollution along each route
-    3. Compares routes and recommends the healthiest
-    4. Provides reasoning and evidence
-    """
-    try:
-        # Step 1: Get and analyze routes
-        routes = await route_data_agent.analyze_routes(
-            origin=request.origin,
-            destination=request.destination,
-            travel_mode=request.travel_mode,
-            alternatives=request.alternatives
-        )
-        
-        if not routes:
-            raise HTTPException(status_code=404, detail="No routes found")
-        
-        # Step 2: Compare routes
-        route_comparison = route_fusion_agent.compare_routes(routes)
-        
-        # Step 3: Generate reasoning
-        reasoning = await reasoning_agent.reason_about_routes(route_comparison)
-        
-        # Step 4: Generate evidence
-        # Use the recommended route for evidence
-        recommended_route = next(
-            (r for r in routes if r.route_id == route_comparison.recommended_route_id),
-            routes[0]
-        )
-        
-        # Create a simplified fused data for evidence generation
-        from models import FusedData, PollutionData, WeatherData, TrendIndicator
-        # Use average pollution from recommended route
-        avg_pollution = PollutionData(
-            aqi=int(recommended_route.average_aqi) if recommended_route.average_aqi else None,
-            pm25=sum(s.pollution.pm25 for s in recommended_route.segments if s.pollution.pm25) / len([s for s in recommended_route.segments if s.pollution.pm25]) if recommended_route.segments else None
-        )
-        # Use weather from first segment
-        weather = recommended_route.segments[0].weather if recommended_route.segments else WeatherData(
-            temperature=25.0, humidity=60, wind_speed=5.0, wind_direction=0,
-            pressure=1013.0, description="Unknown"
-        )
-        
-        fused_data = FusedData(
-            location=recommended_route.start_location,
-            pollution=avg_pollution,
-            weather=weather,
-            trend=TrendIndicator.STABLE,
-            anomaly_detected=False
-        )
-        
-        evidence = await evidence_agent.generate_evidence(fused_data, reasoning, recommended_route.start_location)
-        
-        # Step 5: Return complete route analysis
-        return RouteAnalysisResponse(
-            route_comparison=route_comparison,
-            reasoning=reasoning,
-            evidence=evidence
-        )
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Route analysis failed: {str(e)}")
 
 
 if __name__ == "__main__":
