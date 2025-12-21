@@ -1,5 +1,5 @@
 import axiosInstance from './axios-instance';
-import { getSessionId, updateSessionFromResponse } from '../utils/session';
+import { getSessionId, updateSessionFromResponse, clearSessionId } from '../utils/session';
 
 export interface TravelQuery {
   startLocation: string;
@@ -90,7 +90,6 @@ const travelApi = {
    * Clear the current session (start a new conversation)
    */
   clearSession: () => {
-    const { clearSessionId } = require('../utils/session');
     clearSessionId();
   },
 };
