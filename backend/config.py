@@ -1,5 +1,4 @@
 """Configuration management for PollutionAgent backend."""
-import os
 from typing import Optional, List
 from dotenv import load_dotenv
 from pydantic import Field, field_validator
@@ -10,118 +9,97 @@ load_dotenv()
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
-    
-    # API Keys
-    waqi_api_key: str = os.getenv("WAQI_API_KEY")
-    openweather_api_key: str = os.getenv("OPENWEATHER_API_KEY")
-    google_maps_api_key: Optional[str] = os.getenv("GOOGLE_MAPS_API_KEY")
-    openai_api_key: str = os.getenv("OPENAI_API_KEY")
-    gemini_api_key: Optional[str] = None  # Optional: Legacy, not used
-    google_cloud_project: Optional[str] = os.getenv("GOOGLE_CLOUD_PROJECT")
 
-    # Google Cloud Credentials (for GoogleMapTools)
-    # Can be set via environment variable GOOGLE_APPLICATION_CREDENTIALS (path to JSON file)
-    # Or via GOOGLE_CREDENTIALS_PATH in .env file
-    google_credentials_path: Optional[str] = os.getenv("GOOGLE_CREDENTIALS_PATH") or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-    """Unified application settings using environment variables."""
-
-    # Application Settings
+    # =====================
+    # Application metadata
+    # =====================
     title: str = Field(default="PollutionAgent API", env="APP_TITLE")
     version: str = Field(default="1.0.0", env="APP_VERSION")
     description: str = Field(
         default="AI-powered environmental investigator for air pollution analysis",
-        env="APP_DESCRIPTION"
+        env="APP_DESCRIPTION",
     )
 
-    # Environment
     environment: str = Field(default="development", env="ENVIRONMENT")
     backend_url: str = Field(default="http://localhost:8080", env="BACKEND_URL")
 
-    # CORS Configuration
-    cors_origin_list: Optional[List[str]] = Field(default=None, validate_default=True, env="CORS_ORIGIN_LIST")
+    # =====================
+    # Required API keys
+    # =====================
+    openweather_api_key: str = Field(..., env="OPENWEATHER_API_KEY")
+    openai_api_key: str = Field(..., env="OPENAI_API_KEY")
 
-    # API Keys - Required
-    openweather_api_key: str = Field(env="OPENWEATHER_API_KEY")
-    openai_api_key: str = Field(env="OPENAI_API_KEY", description="OpenAI API key for GPT-4o-mini")
+    # =====================
+    # Optional API keys
+    # =====================
+    waqi_api_key: Optional[str] = Field(default=None, env="WAQI_API_KEY")
+    google_maps_api_key: Optional[str] = Field(default=None, env="GOOGLE_MAPS_API_KEY")
+    gemini_api_key: Optional[str] = Field(default=None, env="GEMINI_API_KEY")
 
-    # API Keys - Optional
-    waqi_api_key: Optional[str] = Field(default=None, description="WAQI API for ground-based AQI data", env="WAQI_API_KEY")
-    google_maps_api_key: Optional[str] = Field(default=None, description="For route analysis", env="GOOGLE_MAPS_API_KEY")
-    gemini_api_key: Optional[str] = Field(default=None, description="Legacy, not used", env="GEMINI_API_KEY")
+    # =====================
+    # Google Cloud
+    # =====================
     google_cloud_project: Optional[str] = Field(default=None, env="GOOGLE_CLOUD_PROJECT")
+    google_credentials_path: Optional[str] = Field(
+        default=None, env="GOOGLE_APPLICATION_CREDENTIALS"
+    )
 
-    # Google Cloud Credentials
-    google_credentials_path: Optional[str] = Field(default=None, env="GOOGLE_APPLICATION_CREDENTIALS")
-    
-    # API Endpoints
+    # =====================
+    # CORS
+    # =====================
+    cors_origin_list: Optional[List[str]] = Field(
+        default=None, validate_default=True, env="CORS_ORIGIN_LIST"
+    )
+
+    # =====================
+    # External APIs
+    # =====================
     waqi_base_url: str = Field(default="https://api.waqi.info", env="WAQI_BASE_URL")
     openweather_base_url: str = Field(
         default="https://api.openweathermap.org/data/2.5",
-        env="OPENWEATHER_BASE_URL"
+        env="OPENWEATHER_BASE_URL",
     )
     openweather_air_pollution_base_url: str = Field(
         default="https://api.openweathermap.org/data/2.5",
-        env="OPENWEATHER_AIR_POLLUTION_BASE_URL"
+        env="OPENWEATHER_AIR_POLLUTION_BASE_URL",
     )
-    
-    @field_validator("waqi_api_key", mode="before")
-    @classmethod
-    def strip_quotes_from_waqi_key(cls, v):
-        """Strip quotes from WAQI API key if present in .env file."""
-        if v and isinstance(v, str):
-            return v.strip('"').strip("'")
-        return v
 
-    @field_validator("openweather_api_key", mode="before")
+    # =====================
+    # Validators
+    # =====================
+    @field_validator(
+        "waqi_api_key",
+        "openweather_api_key",
+        "openai_api_key",
+        mode="before",
+    )
     @classmethod
-    def strip_quotes_from_openweather_key(cls, v):
-        """Strip quotes from OpenWeather API key if present in .env file."""
-        if v and isinstance(v, str):
-            return v.strip('"').strip("'")
-        return v
-
-    @field_validator("openai_api_key", mode="before")
-    @classmethod
-    def strip_quotes_from_openai_key(cls, v):
-        """Strip quotes from OpenAI API key if present in .env file."""
+    def strip_quotes(cls, v):
         if v and isinstance(v, str):
             return v.strip('"').strip("'")
         return v
 
     @field_validator("cors_origin_list", mode="before")
     @classmethod
-    def set_cors_origin_list(cls, cors_origin_list):
-        """Set CORS origin list with default localhost origins."""
-        valid_cors = cors_origin_list or []
+    def set_cors_origin_list(cls, v):
+        origins = []
 
-        # Convert to list if it's a string (from env var)
-        if isinstance(valid_cors, str):
-            # Handle comma-separated string from env
-            valid_cors = [origin.strip() for origin in valid_cors.split(",") if origin.strip()]
+        if isinstance(v, str):
+            origins = [o.strip() for o in v.split(",") if o.strip()]
+        elif isinstance(v, list):
+            origins = v
 
-        # Ensure it's a list
-        if not isinstance(valid_cors, list):
-            valid_cors = []
+        if "http://localhost:5173" not in origins:
+            origins.append("http://localhost:5173")
 
-        if "http://localhost:5173" not in valid_cors:  # Vite default port
-            valid_cors.append("http://localhost:5173")
-
-        return valid_cors
+        return origins
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
-        extra="ignore"
+        extra="ignore",
     )
 
 
 settings = Settings()
-
-
-# Debug: Show CORS origins
-if settings.cors_origin_list:
-    print(f"[OK] CORS origins configured: {settings.cors_origin_list}")
-else:
-    print("[WARN] CORS origins not configured, using defaults")
-
