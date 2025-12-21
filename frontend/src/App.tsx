@@ -7,6 +7,7 @@ import MapView from './components/MapView';
 import RouteCard from './components/RouteCard';
 import TravelPlanner from './components/TravelPlanner';
 import RecentTrips from './components/RecentTrips';
+import Settings from './components/Settings';
 import { Route } from './lib/api/travel';
 import { PollutionSource } from './lib/api/pollution-detection';
 import { AnalysisResponse } from './lib/api/pollution-analysis';
@@ -297,11 +298,8 @@ function App() {
           
           {/* Settings Route */}
           <RouterRoute path="/settings" element={
-            <div className="flex-1 h-full flex items-center justify-center">
-              <div className="text-center">
-                <h2 className="text-2xl font-bold text-slate-800 mb-2">Settings</h2>
-                <p className="text-slate-600">Settings feature coming soon...</p>
-              </div>
+            <div className="flex-1 h-full p-2">
+              <Settings />
             </div>
           } />
           
