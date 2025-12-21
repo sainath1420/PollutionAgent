@@ -1,7 +1,7 @@
 """Configuration management for PollutionAgent backend."""
 from typing import Optional, List
 from dotenv import load_dotenv
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 load_dotenv()
@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     environment: str = Field(default="development", env="ENVIRONMENT")
     backend_url: str = Field(default="http://localhost:8080", env="BACKEND_URL")
+    frontend_url: Optional[str] = Field(default=None, env="FRONTEND_URL")
 
     # =====================
     # Required API keys
@@ -81,7 +82,7 @@ class Settings(BaseSettings):
 
     @field_validator("cors_origin_list", mode="before")
     @classmethod
-    def set_cors_origin_list(cls, v):
+    def parse_cors_origin_list(cls, v):
         origins = []
 
         if isinstance(v, str):
@@ -89,10 +90,29 @@ class Settings(BaseSettings):
         elif isinstance(v, list):
             origins = v
 
+        return origins if origins else None
+
+    @model_validator(mode="after")
+    def add_frontend_url_to_cors(self):
+        """Add FRONTEND_URL to CORS origins if provided."""
+        origins = []
+        
+        # Start with existing CORS origins
+        if self.cors_origin_list:
+            origins = list(self.cors_origin_list)
+        
+        # Add FRONTEND_URL if provided and not already in list
+        if self.frontend_url and self.frontend_url not in origins:
+            origins.append(self.frontend_url)
+        
+        # Always add localhost for development
         if "http://localhost:5173" not in origins:
             origins.append("http://localhost:5173")
-
-        return origins
+        
+        # Update cors_origin_list
+        self.cors_origin_list = origins if origins else None
+        
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",
