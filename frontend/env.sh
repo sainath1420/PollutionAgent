@@ -1,4 +1,8 @@
 #!/bin/sh
-echo "window.env = {" > /usr/share/nginx/html/env-config.js
-echo "  VITE_API_URL: \"$VITE_API_URL\"" >> /usr/share/nginx/html/env-config.js
-echo "};" >> /usr/share/nginx/html/env-config.js
+# Generate env-config.js with runtime environment variables
+cat > /usr/share/nginx/html/env-config.js <<EOF
+window.env = {
+  VITE_API_URL: "${VITE_API_URL:-http://localhost:8080/api}",
+  VITE_GOOGLE_MAPS_API_KEY: "${VITE_GOOGLE_MAPS_API_KEY:-}"
+};
+EOF

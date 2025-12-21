@@ -92,7 +92,8 @@ const MapView = ({ route, routes, startLocation, destination, startLabel, endLab
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]); // Only depend on resetKey
 
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+  // Get API key from runtime env config (window.env) or build-time env
+  const apiKey = (window as any).env?.VITE_GOOGLE_MAPS_API_KEY || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
   
   const { isLoaded, loadError } = useJsApiLoader({
     id: 'google-map-script',
