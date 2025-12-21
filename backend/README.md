@@ -35,6 +35,7 @@ The backend is built with FastAPI and uses the Agno framework for agentic AI.
     Optional/Recommended keys:
     *   `WAQI_API_KEY`
     *   `GOOGLE_MAPS_API_KEY` (Required for travel planning)
+    *   `DATABASE_URL` (PostgreSQL connection string for Agno session management - Supabase format: `postgresql://postgres:[password]@[host]:5432/postgres`. If not provided, Agno will use SQLite as fallback)
 
 3.  **Run the Server**
     ```bash
@@ -45,7 +46,12 @@ The backend is built with FastAPI and uses the Agno framework for agentic AI.
 ## 🔌 API Endpoints
 
 *   **POST `/api/analyze`**: Analyze pollution for a specific location.
-*   **POST `/api/travel`**: Plan a travel route with pollution analysis.
+*   **POST `/api/travel`**: Plan a travel route with pollution analysis or chat with the travel agent. 
+    * Supports chat continuation via optional `session_id` parameter.
+    * **Session Management**: 
+      - First request: Don't include `session_id`. The API generates one and returns it.
+      - Store the returned `session_id` (e.g., in localStorage) and include it in subsequent requests to continue the conversation.
+      - The `session_id` is always returned in the response for both route planning and chat queries.
 *   **GET `/api/pollution`**: Get raw pollution data for coordinates.
 *   **GET `/api/weather`**: Get raw weather data for coordinates.
 *   **GET `/api/health`**: API health check.

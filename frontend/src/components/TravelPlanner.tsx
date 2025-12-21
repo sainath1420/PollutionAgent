@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, Car, TrendingUp, Leaf, Wind, Trees, AlertTriangle, RefreshCw, X, Sparkles } from 'lucide-react';
 import { Route } from '@/lib/api/travel';
 import LoadingSpinner from './LoadingSpinner';
-import axiosInstance from '@/lib/api/axios-instance';
+import travelApi from '@/lib/api/travel';
 
 // Helper function to get AQI color classes
 const getAQIColorClasses = (level: string) => {
@@ -76,10 +76,9 @@ export default function TravelPlanner({ onBack, onRouteSelect, travelData, onTra
       // Format query as "Plan my travel from [FROM LOCATION] to [TO LOCATION]"
       const query = `Plan my travel from ${from.trim()} to ${to.trim()}`;
       
-      // Call /travel endpoint with formatted query
-      const response = await axiosInstance.post('/travel', {
-        query: query,
-      }) as any;
+      // Call travel API with session management
+      // Session ID is automatically handled by travelApi
+      const response = await travelApi.query(query);
 
       // Check if response has routes (travel query response)
       if (response.routes && Array.isArray(response.routes)) {
@@ -97,7 +96,13 @@ export default function TravelPlanner({ onBack, onRouteSelect, travelData, onTra
     } catch (error: any) {
       console.error('Error finding route:', error);
       // Show error message to user
-      alert(`Failed to find routes: ${error.message || 'Please try again.'}`);
+      let errorMessage = 'Failed to find routes.';
+      if (error.isTimeoutError) {
+        errorMessage = 'The request is taking longer than expected. This can happen when fetching routes and air quality data. Please wait a moment and try again.';
+      } else if (error.message) {
+        errorMessage = `Failed to find routes: ${error.message}`;
+      }
+      alert(errorMessage);
     } finally {
       setLoading(false);
     }

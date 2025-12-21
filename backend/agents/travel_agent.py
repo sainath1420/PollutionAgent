@@ -12,6 +12,21 @@ from agents.data_agent import DataAgent
 from agents.reasoning_agent import ReasoningAgent
 from agno.compression.manager import CompressionManager
 
+# Try to import Agno database support
+PostgresDb = None
+SqliteDb = None
+AGNO_DB_AVAILABLE = False
+
+try:
+    from agno.db.postgres import PostgresDb
+    AGNO_DB_AVAILABLE = True
+except ImportError:
+    try:
+        from agno.db.sqlite import SqliteDb
+        AGNO_DB_AVAILABLE = True
+    except ImportError:
+        AGNO_DB_AVAILABLE = False
+
 
 class TravelAgentTools:
     """Tools for the TravelAgent to interact with Google Maps, AQI and weather data."""
@@ -269,6 +284,27 @@ def create_travel_agent():
     if not settings.openai_api_key:
         raise ValueError("OpenAI API key not configured. Set OPENAI_API_KEY in .env")
     
+    # Initialize database for session management (optional)
+    db = None
+    if AGNO_DB_AVAILABLE:
+        if settings.database_url and PostgresDb:
+            try:
+                db = PostgresDb(db_url=settings.database_url)
+                print("✓ Using PostgreSQL database for session management")
+            except Exception as e:
+                print(f"⚠ Failed to initialize PostgreSQL database: {str(e)}. Sessions will not be persisted.")
+                db = None
+        elif SqliteDb:
+            # Fallback to SQLite if PostgresDb not available or not configured
+            try:
+                import os
+                os.makedirs("tmp", exist_ok=True)
+                db = SqliteDb(db_file="tmp/travel_agent.db")
+                print("✓ Using SQLite database for session management")
+            except Exception as e:
+                print(f"⚠ Failed to initialize SQLite database: {str(e)}. Sessions will not be persisted.")
+                db = None
+    
     # Initialize compression manager (needs API key, so must be inside this function)
     compression_manager = CompressionManager(
         model=OpenAIChat(
@@ -300,10 +336,13 @@ def create_travel_agent():
     agent_tools = [custom_toolkit]
     
     # Comprehensive instructions for the agent
-    instructions = """You are TravelAgent, an AI-powered travel assistant that helps users find the healthiest routes for their journeys by analyzing air quality, weather, and route conditions.
+    instructions = """You are TravelAgent, an AI-powered travel assistant that helps users find the healthiest routes for their journeys by analyzing air quality, weather, and route conditions. You can also chat with users about travel, pollution, routes, and answer questions.
 
-## Your Task
-When a user provides a travel query, you must:
+## Your Capabilities
+You have two modes of operation:
+
+### Mode 1: Route Planning (Returns JSON)
+When a user asks for route planning (e.g., "I want to go from X to Y", "Find routes to...", "Show me the best route..."), you must:
 1. Parse the query to extract origin and destination locations
 2. Get 3 route options from Google Maps
 3. For each route, calculate the center point and fetch AQI data
@@ -311,6 +350,18 @@ When a user provides a travel query, you must:
 5. Generate detailed explanations for each route
 6. Recommend the healthiest route based on AQI data
 7. Return a comprehensive JSON response matching the exact format specified below
+
+### Mode 2: Chat/Questions (Returns String)
+When a user asks questions, seeks advice, or wants to chat (e.g., "What is AQI?", "Tell me about pollution", "How does weather affect air quality?", "What's the best time to travel?"), you should:
+1. Respond naturally and conversationally
+2. Provide helpful information about travel, pollution, air quality, routes, etc.
+3. Answer questions based on your knowledge
+4. Return a plain text string response (NOT JSON)
+
+## Query Detection
+- If the query contains origin/destination locations or route-related keywords (go to, route to, directions, from X to Y, travel to), treat it as a route planning request → Return JSON
+- If the query is a question, general inquiry, or conversational message, treat it as a chat request → Return plain text string
+- You can also engage in multi-turn conversations about previous routes or travel topics
 
 ## Step-by-Step Process
 
@@ -493,6 +544,8 @@ Return a JSON object with this exact structure:
 }
 
 ## Important Rules
+
+### For Route Planning (JSON Response):
 1. ALWAYS return valid JSON - no markdown, no code blocks, just pure JSON
 2. Use the custom tools for all Google Maps operations:
    - Use geocode_address() tool for geocoding addresses
@@ -519,9 +572,30 @@ Query: "I want to go to Mallareddy College from my location"
 - Analyze each route's center point AQI
 - Return formatted JSON response
 
-Remember: You must use the tools to get real data. Do not make up or hardcode any values. All AQI, weather, and route data must come from the API calls."""
+### For Chat/Questions (String Response):
+1. Respond naturally and conversationally
+2. You can reference previous conversation context, including:
+   - Previous route planning results (routes, AQI data, recommendations)
+   - Previous questions and answers
+   - Any information discussed earlier in the conversation
+3. If the user asks about routes you previously provided, reference that conversation history
+4. Provide accurate information about travel, pollution, air quality, weather, etc.
+5. Be helpful and friendly
+6. If asked about specific routes or locations, you can use tools to get real-time data
+7. Return plain text - do NOT wrap in JSON or code blocks
+8. **Important**: You can seamlessly switch between route planning (JSON) and chat (text) in the same conversation. The user might ask for routes, then ask follow-up questions about those routes - you should reference the previous route data in your chat responses.
+
+## Response Format Decision
+- Route planning queries → Return JSON (follow the exact JSON structure below)
+- Chat/questions → Return plain text string
+
+Remember: 
+- For route planning: You must use the tools to get real data. Do not make up or hardcode any values. All AQI, weather, and route data must come from the API calls.
+- For chat: Be natural, helpful, and conversational. You can use tools if the question requires real-time data."""
     
-    # Create agent with OpenAI
+    # Create agent with OpenAI and database for session management
+    # Note: use_json_mode=False allows the agent to return either JSON (for routes) or string (for chat)
+    # We'll parse the response in the API endpoint to determine the type
     agent = Agent(
         name="TravelAgent",
         model=OpenAIChat(
@@ -532,14 +606,14 @@ Remember: You must use the tools to get real data. Do not make up or hardcode an
         markdown=False,
         tools=agent_tools,
         debug_mode=True,
-        use_json_mode=True,
+        use_json_mode=False,  # Set to False to allow both JSON and string responses
         compress_tool_results=True,
         compression_manager=compression_manager,
-        # enable_session_summaries=True,
-        # add_session_summary_to_context=True,
-        # add_history_to_context=False,
-        # num_history_runs=3,
-        # max_tool_calls_from_history=3
+        db=db,  # Agno's built-in database for session management
+        add_history_to_context=True,  # Enable history for chat continuation
+        num_history_runs=3,  # Keep last 10 messages in context
+        enable_session_summaries=True,
+        add_session_summary_to_context=True,
     )
     
     return agent, travel_tools

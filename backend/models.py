@@ -166,9 +166,20 @@ class RouteAnalysisResponse(BaseModel):
 
 class TravelRequest(BaseModel):
     """Travel planning request."""
-    query: str = Field(description="Natural language travel query")
+    query: str = Field(description="Natural language travel query or chat message")
     user_lat: Optional[float] = Field(None, description="Optional user latitude")
     user_lon: Optional[float] = Field(None, description="Optional user longitude")
+    session_id: Optional[str] = Field(
+        None, 
+        description="Optional session ID for chat continuation. If not provided, a new session will be created and the session_id will be returned in the response. Store this session_id and include it in subsequent requests to continue the conversation."
+    )
+
+
+class TravelResponse(BaseModel):
+    """Travel planning or chat response."""
+    session_id: str = Field(description="Session ID for chat continuation. Store this and include it in subsequent requests to maintain conversation context.")
+    type: Optional[str] = Field(None, description="Response type: 'chat' for conversational responses, None for route planning JSON")
+    response: Optional[str] = Field(None, description="Chat response text (only present when type='chat')")
 
 
 class TripSessionCreate(BaseModel):
