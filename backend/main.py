@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from typing import Optional
 import uvicorn
 import asyncio
+import os
 
 from models import (
     Location, AnalysisResponse, ChatRequest, ChatMessage,
@@ -338,10 +339,12 @@ async def analyze_routes(request: RouteRequest):
 
 if __name__ == "__main__":
     # Run FastAPI app
+    # Use PORT environment variable for cloud deployments, default to 8080
+    port = int(os.getenv("PORT", "8080"))
     uvicorn.run(
         "main:app",
         host="0.0.0.0",
-        port=8080,
+        port=port,
         reload=settings.environment == "development"
     )
 

@@ -19,4 +19,6 @@ USER appuser
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT}"]
+# Use PORT environment variable (Cloud Run sets this automatically)
+# Default to 8080 if not set
+CMD uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080}
