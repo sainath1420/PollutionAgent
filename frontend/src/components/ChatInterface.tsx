@@ -5,7 +5,7 @@ import { PollutionDetectionResponse } from '@/lib/api/pollution-detection';
 import { AnalysisResponse } from '@/lib/api/pollution-analysis';
 import PollutionDetectionPanel from './PollutionDetectionPanel';
 import MarkdownRenderer from './MarkdownRenderer';
-import axiosInstance from '@/lib/api/axios-instance';
+import travelApi from '@/lib/api/travel';
 
 interface Message {
   id: string;
@@ -275,25 +275,58 @@ const ChatInterface = ({ analysisData, onTravelDataUpdate, pendingLocation }: Ch
     }, 1500); // Change message every 1.5 seconds
     
     try {
-      // Call travel API - send only query, no separate user_lat/user_lon fields
-      const response = await axiosInstance.post('/travel', {
-        query: messageText,
-      }) as any;
+      // Call travel API with session management
+      // Include user GPS location if available
+      const response = await travelApi.query(
+        messageText,
+        userGpsLocation?.lat,
+        userGpsLocation?.lng
+      );
+      
+      // Handle different response types
+      let responseContent: string;
+      
+      if (response.type === 'chat' && response.response) {
+        // Chat response
+        responseContent = response.response;
+      } else if (response.routes && Array.isArray(response.routes)) {
+        // Route planning response - format for display
+        const routeSummary = response.routes.map((r: any) => 
+          `**${r.label} - ${r.name}**: ${r.duration} (${r.distance}), Air Quality: ${r.airQuality}`
+        ).join('\n');
+        responseContent = `## Route Options Found\n\n${routeSummary}\n\nRoutes have been displayed on the map. Check the travel panel for detailed explanations.`;
+        
+        // Pass to parent for map display
+        if (onTravelDataUpdate) {
+          onTravelDataUpdate(response);
+        }
+      } else {
+        // Fallback
+        responseContent = response.message || 'I apologize, but I couldn\'t process that request.';
+      }
       
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: response.content || response.message || 'I apologize, but I couldn\'t process that request.',
+        content: responseContent,
         timestamp: new Date(),
       };
       
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (error: any) {
       console.error('Error sending chat message:', error);
+      let errorContent = `Sorry, I couldn't process that request.`;
+      
+      if (error.isTimeoutError) {
+        errorContent = `The request is taking longer than expected. This can happen when fetching routes and air quality data. Please wait a moment and try again, or the request may still be processing in the background.`;
+      } else if (error.message) {
+        errorContent = `Sorry, I couldn't process that request. ${error.message}`;
+      }
+      
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: `Sorry, I couldn't process that request. ${error.message || 'Please try again.'}`,
+        content: errorContent,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
@@ -372,52 +405,61 @@ const ChatInterface = ({ analysisData, onTravelDataUpdate, pendingLocation }: Ch
     }, 1500); // Change message every 1.5 seconds
     
     try {
-      // Call travel API - send only query, no separate user_lat/user_lon fields
-      const response = await axiosInstance.post('/travel', {
-        query: question,
-      }) as any;
+      // Call travel API with session management
+      // Include user GPS location if available
+      const response = await travelApi.query(
+        question,
+        userGpsLocation?.lat,
+        userGpsLocation?.lng
+      );
       
-      // Check if response is a travel query response (has routes array)
-      if (response.routes && Array.isArray(response.routes)) {
-        // This is a travel query response with routes
-        // Pass it to parent for map display
+      // Handle different response types
+      let responseContent: string;
+      
+      if (response.type === 'chat' && response.response) {
+        // Chat response
+        responseContent = response.response;
+      } else if (response.routes && Array.isArray(response.routes)) {
+        // Route planning response - format for display
+        const routeSummary = response.routes.map((r: any) => 
+          `**${r.label} - ${r.name}**: ${r.duration} (${r.distance}), Air Quality: ${r.airQuality}`
+        ).join('\n');
+        responseContent = `## Route Options Found\n\n${routeSummary}\n\nRoutes have been displayed on the map. Check the travel panel for detailed explanations.`;
+        
+        // Pass to parent for map display
         if (onTravelDataUpdate) {
           onTravelDataUpdate(response);
         }
         
         // Navigate to travel route to show routes on map
         navigate('/travel');
-        
-        // Format response for chat display
-        const routeSummary = response.routes.map((r: any) => 
-          `**${r.label} - ${r.name}**: ${r.duration} (${r.distance}), Air Quality: ${r.airQuality}`
-        ).join('\n');
-        
-        const assistantMessage: Message = {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: `## Route Options Found\n\n${routeSummary}\n\nRoutes have been displayed on the map. Check the travel panel for detailed explanations.`,
-          timestamp: new Date(),
-        };
-        
-        setMessages((prev) => [...prev, assistantMessage]);
       } else {
-        // Regular chat response
-        const assistantMessage: Message = {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: response.content || response.message || 'I apologize, but I couldn\'t process that request.',
-          timestamp: new Date(),
-        };
-        
-        setMessages((prev) => [...prev, assistantMessage]);
+        // Fallback
+        responseContent = response.message || 'I apologize, but I couldn\'t process that request.';
       }
+      
+      const assistantMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: responseContent,
+        timestamp: new Date(),
+      };
+      
+      setMessages((prev) => [...prev, assistantMessage]);
     } catch (error: any) {
       console.error('Error sending chat message:', error);
+      let errorContent = `Sorry, I couldn't process that request.`;
+      
+      if (error.isTimeoutError) {
+        errorContent = `The request is taking longer than expected. This can happen when fetching routes and air quality data. Please wait a moment and try again, or the request may still be processing in the background.`;
+      } else if (error.message) {
+        errorContent = `Sorry, I couldn't process that request. ${error.message}`;
+      }
+      
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: `Sorry, I couldn't process that request. ${error.message || 'Please try again.'}`,
+        content: errorContent,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);

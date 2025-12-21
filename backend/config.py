@@ -45,6 +45,13 @@ class Settings(BaseSettings):
         default=None, env="GOOGLE_APPLICATION_CREDENTIALS"
     )
 
+    # Google Cloud Credentials
+    google_credentials_path: Optional[str] = Field(default=None, env="GOOGLE_APPLICATION_CREDENTIALS")
+    
+    # Database Configuration (Supabase/PostgreSQL)
+    database_url: Optional[str] = Field(default=None, description="PostgreSQL connection string (Supabase)", env="DATABASE_URL")
+
+    # API Endpoints
     # =====================
     # CORS
     # =====================

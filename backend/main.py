@@ -6,6 +6,9 @@ from typing import Optional
 import uvicorn
 import asyncio
 import os
+import json
+import re
+import uuid
 
 from models import (
     Location, AnalysisResponse, ChatRequest, ChatMessage,
@@ -241,18 +244,43 @@ async def get_weather_data(lat: float, lon: float):
 @app.post("/api/travel")
 async def travel_plan(request: TravelRequest):
     """
-    Travel planning endpoint that accepts natural language queries.
+    Travel planning and chat endpoint that accepts natural language queries.
     
-    Example queries:
+    Supports two modes:
+    1. Route Planning: Returns JSON with route analysis
+    2. Chat/Questions: Returns string response for conversational queries
+
+    Example route queries:
     - "I want to go to Mallareddy College from my location"
     - "Find routes from HSR Layout to Koramangala"
     - "Show me routes to Bangalore Airport"
     
+    Example chat queries:
+    - "What is AQI?"
+    - "Tell me about air pollution"
+    - "How does weather affect air quality?"
+
+    **Session Management:**
+    - First request: Don't include `session_id`. The API will generate one and return it in the response.
+    - Subsequent requests: Include the `session_id` from the previous response to continue the conversation.
+    - The `session_id` is always returned in the response, so store it (e.g., in localStorage) and send it back.
+    - **Mixed conversations**: You can seamlessly switch between route planning (JSON) and chat (text) in the same session. For example:
+      - Request 1: "Find routes to Airport" → Returns JSON with routes
+      - Request 2: "Which route has the best air quality?" → Returns text, can reference previous routes
+      - Request 3: "Tell me more about route A" → Returns text, references specific route from Request 1
+
     Args:
-        request: TravelRequest with query and optional user coordinates
+        request: TravelRequest with:
+            - query: Natural language query or chat message
+            - user_lat/user_lon: Optional user coordinates
+            - session_id: Optional - include to continue an existing conversation
     
     Returns:
-        Comprehensive route analysis with AQI data for 3 routes in JSON format
+        - For route planning: JSON object with route data + "session_id" field
+        - For chat: {"type": "chat", "response": "...", "session_id": "..."}
+        - Always includes "session_id" - store this for chat continuation
+        - **Session continuity**: The same session_id works for both JSON (route) and text (chat) responses.
+          You can ask for routes, then continue chatting about those routes in the same session.
     """
     try:
         if not travel_agent:
@@ -261,61 +289,76 @@ async def travel_plan(request: TravelRequest):
                 detail="Travel agent not available. Please ensure Google Maps API key is configured."
             )
         
+        # Handle session management using Agno's built-in session support
+        # If session_id is provided, use it to continue existing conversation
+        # If not provided, generate a new one (will be returned in response for client to store)
+        session_id = request.session_id
+        if not session_id:
+            # Generate new session ID for chat continuation
+            # Agno will auto-generate if not provided, but we generate it here
+            # so we can return it to the client for future requests
+            session_id = str(uuid.uuid4())
+
         # Build the query with user location context if provided
         user_context = ""
         if request.user_lat and request.user_lon:
             user_context = f"\n\nUser's current location coordinates: latitude={request.user_lat}, longitude={request.user_lon}"
         
         # Create the full prompt for the agent
-        full_query = f"""Process this travel query and return a complete route analysis with AQI data:
+        full_query = f"""{request.query}{user_context}
 
-Query: "{request.query}"{user_context}
-
-Follow all the instructions in your system prompt. Use the available tools to:
-1. Parse the query to extract origin and destination
-2. Geocode locations if needed
-3. Get 3 routes from Google Maps
-4. Calculate center point for each route
-5. Fetch AQI data for each center point
-6. Get weather data
-7. Generate explanations
-8. Return the complete JSON response matching the exact format specified in your instructions
-
-Remember: Return ONLY valid JSON, no markdown, no code blocks, just pure JSON."""
+Note: If this is a route planning query (contains origin/destination), return JSON. If this is a question or chat, return a plain text response."""
         
-        # Run the agent asynchronously (required for async tools)
+        # Run the agent asynchronously with session_id
+        # Agno automatically handles session persistence, history, and context
         response = await travel_agent.arun(
             input=full_query,
+            session_id=session_id,  # Agno handles session management automatically
             stream=False
         )
         
         # Extract content from response
         content = response.content if hasattr(response, 'content') else str(response)
         
-        # Try to parse as JSON (agent should return pure JSON)
-        import json
-        import re
+        # Try to parse as JSON first (route planning response)
+        is_json_response = False
+        result = None
         
-        # Try to extract JSON from response (in case agent wraps it)
+        # Try to extract JSON from response
         json_match = re.search(r'\{.*\}', content, re.DOTALL)
         if json_match:
             try:
                 result = json.loads(json_match.group())
-                return result
+                is_json_response = True
             except json.JSONDecodeError:
-                # If JSON parsing fails, try to extract it differently
                 pass
         
-        # If direct parsing fails, try to find JSON in the response
-        try:
-            result = json.loads(content)
-            return result
-        except json.JSONDecodeError:
-            # If still fails, return error
-            raise HTTPException(
-                status_code=500,
-                detail=f"Agent did not return valid JSON. Response: {content[:500]}"
-            )
+        # If no JSON match, try parsing entire content
+        if not is_json_response:
+            try:
+                result = json.loads(content)
+                is_json_response = True
+            except json.JSONDecodeError:
+                # Not JSON, treat as chat response
+                result = content.strip()
+
+        # Return response with session_id for continuation
+        # IMPORTANT: Always return session_id so client can store it and use for subsequent requests
+        if is_json_response:
+            # Route planning response - return JSON with session_id
+            # Client should store session_id from this response
+            return {
+                **result,
+                "session_id": session_id  # Always include - client needs to store this
+            }
+        else:
+            # Chat response - return string with session_id
+            # Client should store session_id from this response
+            return {
+                "type": "chat",
+                "response": result,
+                "session_id": session_id  # Always include - client needs to store this
+            }
         
     except HTTPException:
         raise

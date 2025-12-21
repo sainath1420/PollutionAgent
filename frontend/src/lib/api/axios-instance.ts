@@ -105,6 +105,12 @@ axiosInstance.interceptors.response.use(
 
     // For network errors (no response), provide helpful message
     if (!error.response) {
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        // Handle timeout errors specifically
+        const timeoutError = new Error('Request timed out. The server is taking longer than expected to respond. Please try again.');
+        (timeoutError as any).isTimeoutError = true;
+        return Promise.reject(timeoutError);
+      }
       if (error.code === 'ECONNREFUSED' || error.code === 'ERR_NETWORK') {
         const networkError = new Error(`Cannot connect to backend server. Please ensure the backend is running on ${config.apiUrl}`);
         (networkError as any).isNetworkError = true;

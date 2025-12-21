@@ -20,3 +20,6 @@ export const redirectToAuth = (): void => {
   window.location.href = '/auth/login';
 };
 
+// Session management utilities
+export * from './session';
+
