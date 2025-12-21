@@ -281,7 +281,7 @@ Edit `.env` to add your API keys.
 Run backend:
 
 ```bash
-uvicorn main:app --reload --port 8000
+uvicorn main:app --reload --port 8080
 ```
 
 ---
@@ -296,7 +296,7 @@ npm install
 Create `frontend/.env.local`:
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8000
+NEXT_PUBLIC_API_URL=http://localhost:8080
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your_key
 NEXT_PUBLIC_COPILOTKIT_API_KEY=your_key
 ```

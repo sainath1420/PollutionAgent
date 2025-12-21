@@ -40,7 +40,7 @@ The backend is built with FastAPI and uses the Agno framework for agentic AI.
     ```bash
     uvicorn main:app --reload
     ```
-    The API will be available at `http://localhost:8000`.
+    The API will be available at `http://localhost:8080`.
 
 ## 🔌 API Endpoints
 

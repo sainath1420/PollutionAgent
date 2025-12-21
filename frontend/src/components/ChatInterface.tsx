@@ -309,29 +309,46 @@ const ChatInterface = ({ analysisData, onTravelDataUpdate, pendingLocation }: Ch
 
   // Handle suggested question click
   const handleSuggestedQuestion = async () => {
-    // Build query with coordinates: "Plan my travel from (userGpsLocation) to (clicked/pinned location)"
-    let question = 'Plan my travel for this location';
-    
-    // Always use coordinates format: "Plan my travel from (lat, lng) to [location]"
-    if (userGpsLocation && analysisData) {
-      // We have both current location and pinned location
-      const fromLat = userGpsLocation.lat;
-      const fromLng = userGpsLocation.lng;
-      const toLat = analysisData.location.lat;
-      const toLng = analysisData.location.lng;
-      // Use address if available, otherwise use coordinates
-      const locationName = analysisData.analysis.location.address || 
-        `(${toLat.toFixed(6)}, ${toLng.toFixed(6)})`;
-      // Format: "Plan my travel from (lat, lng) to [location name or coordinates]"
-      question = `Plan my travel from (${fromLat}, ${fromLng}) to ${locationName}`;
-    } else if (analysisData) {
-      // Fallback: if no GPS location, still use coordinates for the pinned location
-      const toLat = analysisData.location.lat;
-      const toLng = analysisData.location.lng;
-      const locationName = analysisData.analysis.location.address || 
-        `(${toLat.toFixed(6)}, ${toLng.toFixed(6)})`;
-      question = `Plan my travel to ${locationName}`;
+    // Build query: "Plan my travel from [my coords] to pinned location"
+    if (!analysisData) {
+      return; // Can't proceed without pinned location
     }
+    
+    // Always try to get user location first if not available
+    let currentUserLocation = userGpsLocation;
+    
+    if (!currentUserLocation && navigator.geolocation) {
+      // Try to get location with a promise
+      try {
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3000, enableHighAccuracy: false });
+        });
+        currentUserLocation = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+        // Update state for future use
+        setUserGpsLocation(currentUserLocation);
+      } catch (error) {
+        console.error('Error getting user location:', error);
+        // If we can't get location, we can't proceed with "from" coordinates
+        alert('Unable to get your location. Please enable location permissions and try again.');
+        return;
+      }
+    }
+    
+    if (!currentUserLocation) {
+      // If still no location, we can't create the query
+      alert('Your location is required. Please enable location permissions.');
+      return;
+    }
+    
+    // Format: "Plan my travel from (userLat, userLng) to [pinned location address/name]"
+    const fromLat = currentUserLocation.lat;
+    const fromLng = currentUserLocation.lng;
+    const pinnedLocationName = analysisData.analysis.location.address || 
+      'pinned location';
+    const question = `Plan my travel from (${fromLat}, ${fromLng}) to ${pinnedLocationName}`;
     
     setInput(question);
     setShowSuggestedQuestion(false);

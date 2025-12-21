@@ -50,8 +50,8 @@ CORS_ORIGIN_LIST=http://localhost:5173,http://localhost:3000,http://localhost:80
 
 The application will be available at:
 - Frontend: http://localhost
-- Backend API: http://localhost:8000
-- API Docs: http://localhost:8000/docs
+- Backend API: http://localhost:8080
+- API Docs: http://localhost:8080/docs
 
 ## Building Individual Services
 
@@ -60,7 +60,7 @@ The application will be available at:
 ```bash
 cd backend
 docker build -t pollution-atlas-backend .
-docker run -p 8000:8000 \
+docker run -p 8080:8080 \
   -e OPENWEATHER_API_KEY=your_key \
   -e OPENAI_API_KEY=your_key \
   pollution-atlas-backend
@@ -72,7 +72,7 @@ docker run -p 8000:8000 \
 cd frontend
 docker build -t pollution-atlas-frontend .
 docker run -p 80:80 \
-  -e VITE_API_URL=http://localhost:8000/api \
+  -e VITE_API_URL=http://localhost:8080/api \
   pollution-atlas-frontend
 ```
 
@@ -140,7 +140,7 @@ docker-compose up -d
 ## Health Checks
 
 Both services include health checks:
-- Backend: `http://localhost:8000/api/health`
+- Backend: `http://localhost:8080/api/health`
 - Frontend: `http://localhost/health`
 
 Check health status:
@@ -150,7 +150,7 @@ docker-compose ps
 
 ## Network Configuration
 
-The services communicate via Docker's internal network. The frontend is configured to connect to the backend at `http://localhost:8000/api` when running in Docker.
+The services communicate via Docker's internal network. The frontend is configured to connect to the backend at `http://localhost:8080/api` when running in Docker.
 
 For production, update `VITE_API_URL` in `docker-compose.yml` to point to your backend URL.
 

@@ -35,7 +35,7 @@ class Settings(BaseSettings):
 
     # Environment
     environment: str = Field(default="development", env="ENVIRONMENT")
-    backend_url: str = Field(default="http://localhost:8000", env="BACKEND_URL")
+    backend_url: str = Field(default="http://localhost:8080", env="BACKEND_URL")
 
     # CORS Configuration
     cors_origin_list: Optional[List[str]] = Field(default=None, validate_default=True, env="CORS_ORIGIN_LIST")

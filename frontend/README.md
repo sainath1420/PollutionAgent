@@ -15,7 +15,7 @@ npm install
 Create `.env` file:
 
 ```env
-VITE_API_URL=http://localhost:8000/api
+VITE_API_URL=http://localhost:8080/api
 VITE_GOOGLE_MAPS_API_KEY=your_key_here
 ```
 
@@ -59,7 +59,7 @@ frontend/
 
 ## Backend Connection
 
-The frontend connects to the backend API at `http://localhost:8000/api` by default.
+The frontend connects to the backend API at `http://localhost:8080/api` by default.
 
 Make sure the backend is running before starting the frontend.
 

@@ -33,7 +33,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 
 # Configuration
 ENVIRONMENT=development
-BACKEND_URL=http://localhost:8000
+BACKEND_URL=http://localhost:8080
 ```
 
 ### 3. Get API Keys
@@ -71,7 +71,7 @@ Or with uvicorn:
 uvicorn main:app --reload
 ```
 
-Backend will start on `http://localhost:8000`
+Backend will start on `http://localhost:8080`
 
 ## Frontend Setup
 
@@ -87,8 +87,8 @@ npm install
 Create a `.env` file in the `frontend/` directory:
 
 ```env
-# Backend API URL (defaults to http://localhost:8000/api if not set)
-VITE_API_URL=http://localhost:8000/api
+# Backend API URL (defaults to http://localhost:8080/api if not set)
+VITE_API_URL=http://localhost:8080/api
 
 # Google Maps API Key (optional - map will show error if missing)
 VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
@@ -131,7 +131,7 @@ Frontend will start on `http://localhost:5173`
 
 ### Frontend Issues
 
-- **Backend Not Running:** Make sure backend is running on `http://localhost:8000`
+- **Backend Not Running:** Make sure backend is running on `http://localhost:8080`
 - **CORS Errors:** Backend should have CORS enabled (already configured)
 - **Map Not Loading:** Check `VITE_GOOGLE_MAPS_API_KEY` in `.env` (optional)
 
