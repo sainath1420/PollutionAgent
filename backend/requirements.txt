@@ -10,3 +10,6 @@ aiohttp==3.9.1
 numpy==1.26.2
 pandas==2.1.4
 agno
+googlemaps>=4.10.0
+google-maps-places>=1.0.0
+dotenv

@@ -83,7 +83,7 @@ This system behaves like an **environmental investigator**, not a dashboard.
 
 ```
 ┌─────────────────────────────────────────┐
-│     Frontend (CopilotKit UI)            │
+│     Frontend           │
 │     - React / Next.js                   │
 │     - Google Maps Route Visualization   │
 │     - AI Chat Interface                 │
@@ -92,7 +92,7 @@ This system behaves like an **environmental investigator**, not a dashboard.
                   ▼
 ┌─────────────────────────────────────────┐
 │     FastAPI Backend                     │
-│     - Route & Context APIs              │
+│     - Analyze & Travel APIs              │
 │     - Agent Orchestration               │
 └─────────────────┬───────────────────────┘
                   │
@@ -112,7 +112,7 @@ This system behaves like an **environmental investigator**, not a dashboard.
 │     - WAQI (Air Quality)                │
 │     - OpenWeather (Weather)             │
 │     - Google Maps (Routing)             │
-│     - OpenWeather Air Pollution API    │
+│     - Sentinal V2 (Satillite Images)    │
 └─────────────────────────────────────────┘
 ```
 
@@ -147,22 +147,14 @@ PollutionAtlas uses a **multi-agent, role-based architecture**, where each agent
 
 ### 🗺️ Travel Agent
 
-* Orchestrates travel planning
+* Orchestrates travel plannings
 * Fetches routes from Google Maps
 * Analyzes air quality along routes
 * Recommends the healthiest route
 
 ---
 
-## 🎨 UI Architecture (CopilotKit)
-
-CopilotKit enables:
-
-* Context-aware AI explanations
-* Dynamic UI updates from agent reasoning
-* Seamless chat inside the navigation flow
-
-### UI Features
+## 🎨 UI Features
 
 * 🗺️ Route selection & visualization
 * 📊 **Pollution Dashboard** with comprehensive metrics:
@@ -224,15 +216,19 @@ CopilotKit enables:
 
 * Python 3.10+
 * FastAPI
-* Agno (Agent Orchestration)
-* OpenAI GPT-4o (LLM)
-* Pydantic, httpx
+
+### AI Tools
+* Stitch - for screens ( UX )
+* Antigravity - Code Generation ( For backend )
+* Cursor - Code Generation ( For frontend )
+* Agno - AI Agents Creation ( For backend )
+* LLMS - Gemini ( Reasoning ) , OpenAI ( Normal )
+* JULES - Code Editor ( For backend )
 
 ### Frontend
 
 * React 18+
 * Next.js 14+
-* CopilotKit
 * Google Maps JS SDK
 * Tailwind CSS
 * TypeScript
