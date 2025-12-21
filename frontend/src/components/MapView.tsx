@@ -452,13 +452,13 @@ const MapView = ({ route, routes, startLocation, destination, startLabel, endLab
     // Check if we have all required data
     if (routes && routes.length > 0 && startLocation && destination) {
       // Wait a bit for map to be fully initialized if not ready yet
-      if (mapRef.current && directionsServiceRef.current) {
+    if (mapRef.current && directionsServiceRef.current) {
         calculateRoutes();
       } else {
         // If map isn't ready, retry after a short delay (map might be loading)
         const timeoutId = setTimeout(() => {
           if (mapRef.current && directionsServiceRef.current && routes && routes.length > 0 && startLocation && destination) {
-            calculateRoutes();
+      calculateRoutes();
           }
         }, 200);
         return () => clearTimeout(timeoutId);
