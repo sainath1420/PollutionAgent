@@ -10,6 +10,7 @@ from config import settings
 from models import Location, PollutionData, WeatherData, AQILevel
 from agents.data_agent import DataAgent
 from agents.reasoning_agent import ReasoningAgent
+from agno.compression.manager import CompressionManager
 
 
 class TravelAgentTools:
@@ -47,8 +48,43 @@ class TravelAgentTools:
                 response.raise_for_status()
                 data = response.json()
                 
-                if data.get("status") != "OK":
-                    raise ValueError(f"Geocoding error: {data.get('status')} - {data.get('error_message', 'Unknown error')}")
+                status = data.get("status")
+                if status != "OK":
+                    error_message = data.get("error_message", "Unknown error")
+                    
+                    # Provide helpful guidance for common errors
+                    if status == "REQUEST_DENIED":
+                        raise ValueError(
+                            f"Geocoding API not authorized. Status: {status}\n"
+                            f"Error: {error_message}\n\n"
+                            f"SOLUTION: Enable Geocoding API for your Google Cloud project:\n"
+                            f"1. Go to Google Cloud Console: https://console.cloud.google.com/\n"
+                            f"2. Select your project\n"
+                            f"3. Navigate to: APIs & Services → Library\n"
+                            f"4. Search for 'Geocoding API' and click 'Enable'\n"
+                            f"5. Also enable 'Maps JavaScript API' if not already enabled\n"
+                            f"6. Check API key restrictions:\n"
+                            f"   - Go to: APIs & Services → Credentials\n"
+                            f"   - Click on your API key\n"
+                            f"   - Under 'API restrictions', ensure 'Geocoding API' is allowed\n"
+                            f"   - Under 'Application restrictions', check IP/referrer settings\n"
+                            f"7. Ensure billing is enabled for your project\n"
+                            f"8. Wait a few minutes for changes to propagate, then retry"
+                        )
+                    elif status == "OVER_QUERY_LIMIT":
+                        raise ValueError(
+                            f"Geocoding API quota exceeded. Status: {status}\n"
+                            f"Error: {error_message}\n\n"
+                            f"SOLUTION: Check your Google Cloud billing and quotas:\n"
+                            f"1. Go to Google Cloud Console → Billing\n"
+                            f"2. Ensure billing account is active\n"
+                            f"3. Check API quotas: APIs & Services → Quotas\n"
+                            f"4. Consider upgrading your quota limit if needed"
+                        )
+                    elif status == "ZERO_RESULTS":
+                        raise ValueError(f"No results found for address: {address}")
+                    else:
+                        raise ValueError(f"Geocoding error: {status} - {error_message}")
                 
                 results = data.get("results", [])
                 if not results:
@@ -62,7 +98,10 @@ class TravelAgentTools:
                     "place_id": results[0].get("place_id")
                 }
             except httpx.HTTPError as e:
-                raise Exception(f"Failed to geocode address: {str(e)}")
+                raise Exception(f"Failed to geocode address (network error): {str(e)}")
+            except ValueError as e:
+                # Re-raise ValueError with helpful messages
+                raise
             except Exception as e:
                 raise Exception(f"Geocoding error: {str(e)}")
     
@@ -99,16 +138,57 @@ class TravelAgentTools:
                 response.raise_for_status()
                 data = response.json()
                 
-                if data.get("status") != "OK":
-                    error_msg = data.get("error_message", "Unknown error")
-                    raise ValueError(f"Directions API error: {data.get('status')} - {error_msg}")
+                status = data.get("status")
+                if status != "OK":
+                    error_message = data.get("error_message", "Unknown error")
+                    
+                    # Provide helpful guidance for common errors
+                    if status == "REQUEST_DENIED":
+                        raise ValueError(
+                            f"Directions API not authorized. Status: {status}\n"
+                            f"Error: {error_message}\n\n"
+                            f"SOLUTION: Enable Directions API for your Google Cloud project:\n"
+                            f"1. Go to Google Cloud Console: https://console.cloud.google.com/\n"
+                            f"2. Select your project\n"
+                            f"3. Navigate to: APIs & Services → Library\n"
+                            f"4. Search for 'Directions API' and click 'Enable'\n"
+                            f"5. Also enable 'Maps JavaScript API' if not already enabled\n"
+                            f"6. Check API key restrictions:\n"
+                            f"   - Go to: APIs & Services → Credentials\n"
+                            f"   - Click on your API key\n"
+                            f"   - Under 'API restrictions', ensure 'Directions API' is allowed\n"
+                            f"   - Under 'Application restrictions', check IP/referrer settings\n"
+                            f"7. Ensure billing is enabled for your project\n"
+                            f"8. Wait a few minutes for changes to propagate, then retry"
+                        )
+                    elif status == "OVER_QUERY_LIMIT":
+                        raise ValueError(
+                            f"Directions API quota exceeded. Status: {status}\n"
+                            f"Error: {error_message}\n\n"
+                            f"SOLUTION: Check your Google Cloud billing and quotas:\n"
+                            f"1. Go to Google Cloud Console → Billing\n"
+                            f"2. Ensure billing account is active\n"
+                            f"3. Check API quotas: APIs & Services → Quotas\n"
+                            f"4. Consider upgrading your quota limit if needed"
+                        )
+                    elif status == "NOT_FOUND":
+                        raise ValueError(
+                            f"Route not found. Status: {status}\n"
+                            f"Error: {error_message}\n"
+                            f"Origin: {origin}, Destination: {destination}"
+                        )
+                    else:
+                        raise ValueError(f"Directions API error: {status} - {error_message}")
                 
                 routes = data.get("routes", [])
                 # Limit to 3 routes
                 return routes[:3]
                 
             except httpx.HTTPError as e:
-                raise Exception(f"Failed to get directions: {str(e)}")
+                raise Exception(f"Failed to get directions (network error): {str(e)}")
+            except ValueError as e:
+                # Re-raise ValueError with helpful messages
+                raise
             except Exception as e:
                 raise Exception(f"Directions API error: {str(e)}")
     
@@ -177,7 +257,6 @@ class TravelAgentTools:
         index = round(degrees / 22.5) % 16
         return directions[index]
 
-
 def create_travel_agent():
     """Create the TravelAgent using Agno with comprehensive instructions."""
     
@@ -186,6 +265,18 @@ def create_travel_agent():
     
     if not settings.google_maps_api_key:
         raise ValueError("Google Maps API key not configured. Set GOOGLE_MAPS_API_KEY in .env")
+    
+    if not settings.openai_api_key:
+        raise ValueError("OpenAI API key not configured. Set OPENAI_API_KEY in .env")
+    
+    # Initialize compression manager (needs API key, so must be inside this function)
+    compression_manager = CompressionManager(
+        model=OpenAIChat(
+            id="gpt-4o-mini",
+            api_key=settings.openai_api_key
+        ),
+        compress_token_limit=50000,
+    )
     
     # Initialize tools
     travel_tools = TravelAgentTools()
@@ -442,7 +533,13 @@ Remember: You must use the tools to get real data. Do not make up or hardcode an
         tools=agent_tools,
         debug_mode=True,
         use_json_mode=True,
-        compress_tool_results=True
+        compress_tool_results=True,
+        compression_manager=compression_manager,
+        # enable_session_summaries=True,
+        # add_session_summary_to_context=True,
+        # add_history_to_context=False,
+        # num_history_runs=3,
+        # max_tool_calls_from_history=3
     )
     
     return agent, travel_tools
